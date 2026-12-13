@@ -389,6 +389,28 @@ const uid = () => crypto.randomBytes(5).toString('hex');
 function px(v) { if (!isFinite(v)) return '--'; const a = Math.abs(v); const d = a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 4 : a >= 0.01 ? 5 : 7; return v.toFixed(d); }
 const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' });
 function nyParts(t) { const o = {}; for (const p of nyFmt.formatToParts(new Date(t))) o[p.type] = p.value; return { day: `${o.year}-${o.month}-${o.day}`, mins: (+o.hour % 24) * 60 + +o.minute, wd: o.weekday }; }
+// ---------- real-market hours for TradFi perps (trade.xyz trades 24/7, but the real market behind it does not) ----------
+// Stocks, ETFs and indexes: NYSE regular hours 9:30–16:00 New York time, Mon–Fri, minus NYSE holidays (13:00 close on early-close days).
+// Commodities (oil, gold, silver…): CME Globex hours, Sun 18:00 → Fri 17:00 New York time with a daily 17:00–18:00 break, closed on NYSE holidays.
+// Add next year's dates here each December (source: nyse.com/markets/hours-calendars).
+const NYSE_HOLIDAYS = new Set(['2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26', '2026-12-25',
+  '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24']);
+const NYSE_EARLY_CLOSE = new Set(['2026-11-27', '2026-12-24', '2027-11-26']);
+const COMMODITIES = new Set(['CL', 'BRENTOIL', 'GOLD', 'SILVER', 'NATGAS', 'COPPER', 'PLATINUM', 'PALLADIUM']);
+function tradfiOpen(coin, t) {
+  const p = nyParts(t), sym = String(coin).split(':').pop(), wd = p.wd;
+  if (NYSE_HOLIDAYS.has(p.day)) return false;
+  if (COMMODITIES.has(sym)) {
+    if (wd === 'Sat') return false;
+    if (wd === 'Sun') return p.mins >= 18 * 60;
+    if (wd === 'Fri') return p.mins < 17 * 60;
+    return p.mins < 17 * 60 || p.mins >= 18 * 60;
+  }
+  if (wd === 'Sat' || wd === 'Sun') return false;
+  const close = NYSE_EARLY_CLOSE.has(p.day) ? 13 * 60 : 16 * 60;
+  return p.mins >= 9 * 60 + 30 && p.mins < close;
+}
+const marketClosed = (kind, coin, t) => kind === 'tradfi' && !tradfiOpen(coin, t);
 
 // ---------- Hyperliquid REST with weight budget (limit is 1200/min per IP; we use ≤ 900) ----------
 const budget = { tokens: 900, last: Date.now(), rate: 900 / 60000 };
@@ -685,14 +707,14 @@ function regimeAt(bars, S, i, t) {
 
 // =================== BRAIN: score, exits, accounts ===================
 const FEATS = ['gradeA', 'gradeB', 'htfAgree', 'htfAgainst', 'htf2Agree', 'htf2Against', 'ltfAgree', 'comboEdge', 'trend', 'hivol',
-  'asia', 'london', 'us', 'weekend', 'fundCrowd', 'counter', 'stopAtr', 'roomOk', 'volOk', 'btcAgree', 'btcAgainst', 'streak', 'scalp', 'swing'];
+  'asia', 'london', 'us', 'weekend', 'fundCrowd', 'counter', 'stopAtr', 'roomOk', 'volOk', 'btcAgree', 'btcAgainst', 'streak', 'scalp', 'swing', 'mktClosed'];
 const FEAT_LABEL = { gradeA: 'A grade', gradeB: 'B grade', htfAgree: 'Higher-TF trend agrees', htfAgainst: 'Higher-TF trend against', htf2Agree: '2nd higher-TF agrees', htf2Against: '2nd higher-TF against',
   ltfAgree: 'Chart trend agrees', comboEdge: 'Setup track record', trend: 'Trending market', hivol: 'High volatility', asia: 'Asia session', london: 'London session', us: 'US session', weekend: 'Weekend',
   fundCrowd: 'Funding crowded on your side', counter: 'Counter-trend setup', stopAtr: 'Wide stop (×ATR)', roomOk: 'Room to target', volOk: 'Volume above average', btcAgree: 'BTC trend agrees', btcAgainst: 'BTC trend against',
-  streak: 'Bot on a losing streak', scalp: 'Scalp timeframe', swing: 'Swing timeframe' };
+  streak: 'Bot on a losing streak', scalp: 'Scalp timeframe', swing: 'Swing timeframe', mktClosed: 'Real stock/commodity market closed' };
 // Starting weights = a sensible human checklist. Learning (method 1) replaces them with what the data shows.
 const PRIOR = { b: -0.35, gradeA: 0.5, gradeB: 0.2, htfAgree: 0.5, htfAgainst: -0.5, htf2Agree: 0.3, htf2Against: -0.3, ltfAgree: 0.2, comboEdge: 0.9, trend: 0, hivol: 0,
-  asia: 0, london: 0, us: 0, weekend: -0.1, fundCrowd: -0.3, counter: -0.3, stopAtr: -0.1, roomOk: 0.2, volOk: 0.15, btcAgree: 0.25, btcAgainst: -0.25, streak: -0.2, scalp: -0.15, swing: 0.05 };
+  asia: 0, london: 0, us: 0, weekend: -0.1, fundCrowd: -0.3, counter: -0.3, stopAtr: -0.1, roomOk: 0.2, volOk: 0.15, btcAgree: 0.25, btcAgainst: -0.25, streak: -0.2, scalp: -0.15, swing: 0.05, mktClosed: -0.5 };
 const RULES = ['std', 'r1', 'r2', 'trail', 'leave', 'time'];
 const RULE_LABEL = { std: 'Half at 1.5R, rest at 3R', r1: 'All out at 1R', r2: 'All out at 2R', trail: 'Trail 20 EMA', leave: 'Exit on tool LEAVE', time: 'Time stop (12 candles)' };
 
@@ -702,6 +724,7 @@ const SAMPLE = { '1m': 0.1, '5m': 0.3 };   // scalps are very numerous: learn fr
 const STATE_FILE = path.join(DIR, 'state.json'), LEARN_FILE = path.join(DIR, 'learn.json'), REPLAY_DIR = path.join(DIR, 'replays');
 fs.mkdirSync(REPLAY_DIR, { recursive: true });
 let learn = Object.assign({ weights: { champ: { ...PRIOR }, chal: null }, rules: [], changes: [], exitChoice: {}, lastRun: 0, chalBirth: null, reviews: [] }, readJson(LEARN_FILE, {}));
+if (!learn.learnedOnce) learn.lastRun = 0;   // repair: older versions stamped lastRun even when there was too little data, which blocked the first real run
 const saveLearn = () => writeJsonAtomic(LEARN_FILE, learn);
 let ST = readJson(STATE_FILE, null) || { accounts: {}, pending: [], trackers: [], signals: [] };
 const SIGS = ST.signals;                 // recent signals (newest last), for the app feed
@@ -782,14 +805,14 @@ function features(s, m) {
     fundCrowd: m.funding != null && (s.dir === 1 ? m.funding >= 0.00005 : m.funding <= -0.00005) ? 1 : 0, counter: s.counter ? 1 : 0,
     stopAtr: clamp((s.riskAtr || 1) - 1.2, -1, 2), roomOk: ch('Room') ? 1 : 0, volOk: ch('Signal candle volume') ? 1 : 0,
     btcAgree: btc === want ? 1 : 0, btcAgainst: btc === against ? 1 : 0, streak: clamp((ST.accounts.brain ? ST.accounts.brain.lossStreak : 0) / 3, 0, 1),
-    scalp: s.style === 'Scalp' ? 1 : 0, swing: s.style === 'Swing' ? 1 : 0,
+    scalp: s.style === 'Scalp' ? 1 : 0, swing: s.style === 'Swing' ? 1 : 0, mktClosed: marketClosed(s.kind, s.coin, s.t) ? 1 : 0,
   };
   return FEATS.map(k => f[k]);
 }
 const sigm = (z) => 1 / (1 + Math.exp(-z));
-function scoreWith(W, x) { let z = W.b || 0; FEATS.forEach((k, i) => { z += (W[k] || 0) * x[i]; }); return Math.round(100 * sigm(z)); }
+function scoreWith(W, x) { let z = W.b || 0; FEATS.forEach((k, i) => { z += (W[k] || 0) * (x[i] || 0); }); return Math.round(100 * sigm(z)); }
 function topReasons(W, x, n = 4) {
-  return FEATS.map((k, i) => ({ k, v: (W[k] || 0) * x[i] })).filter(o => Math.abs(o.v) >= 0.05).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, n)
+  return FEATS.map((k, i) => ({ k, v: (W[k] || 0) * (x[i] || 0) })).filter(o => Math.abs(o.v) >= 0.05).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, n)
     .map(o => (o.v > 0 ? '+' : '−') + ' ' + FEAT_LABEL[o.k]);
 }
 
@@ -844,6 +867,7 @@ function sizeFor(a, s, m, entry) {
   const maxLev = m.maxLev || 10, liqCap = levCapForLiq(sd, maxLev);
   if (a.positions.some(p => p.coin === s.coin)) return { skip: 'already in this market' };
   const bo = blackoutNow(); if (bo) return { skip: 'event blackout: ' + (bo.why || 'no new trades') };
+  if (marketClosed(s.kind, s.coin, now())) return { skip: 'real market closed (stocks/commodities)' };
   let riskUsd, lev, tier = null;
   if (a.id === 'flat') { riskUsd = eq * 0.01; lev = 1; }
   else if (a.id === 'aggressive') { riskUsd = eq * (2 + (s.score / 100) * (cfg.aggressive.maxRiskPct - 2)) / 100; lev = maxLev; }
@@ -1069,10 +1093,10 @@ function note(method, text) { learn.changes.unshift({ t: now(), method, text });
 
 // --- method 1: logistic regression of "did it win" on the checklist features ---
 function fitLogistic(recs, init, epochs = 250, lr = 0.15, l2 = 0.02) {
-  const W = { ...init }; const k = FEATS.length; const n = recs.length; if (!n) return W;
+  const W = { ...init }; const k = FEATS.length; const n = recs.length; for (const f of FEATS) if (W[f] == null) W[f] = PRIOR[f] || 0; if (!n) return W;
   for (let e = 0; e < epochs; e++) {
     const g = new Array(k).fill(0); let gb = 0;
-    for (const r of recs) { let z = W.b; for (let i = 0; i < k; i++) z += W[FEATS[i]] * r.x[i]; const err = sigm(z) - (r.res.std > 0 ? 1 : 0); gb += err; for (let i = 0; i < k; i++) g[i] += err * r.x[i]; }
+    for (const r of recs) { let z = W.b; for (let i = 0; i < k; i++) z += W[FEATS[i]] * (r.x[i] || 0); const err = sigm(z) - (r.res.std > 0 ? 1 : 0); gb += err; for (let i = 0; i < k; i++) g[i] += err * (r.x[i] || 0); }
     W.b -= lr * gb / n; for (let i = 0; i < k; i++) { const f = FEATS[i]; W[f] -= lr * (g[i] / n + l2 * (W[f] - (PRIOR[f] || 0) * 0.5)); }
   }
   for (const f of FEATS) W[f] = +W[f].toFixed(4); W.b = +W.b.toFixed(4);
@@ -1122,8 +1146,8 @@ function ruleText(w) {
 
 async function learnNow(reason = 'weekly') {
   const recs = await readRecords(90);
-  learn.lastRun = now();
-  if (recs.length < 300) { note('Learning', `Only ${recs.length} finished research trades so far — need 300 before changing anything.`); saveLearn(); return; }
+  if (recs.length < 300) { if (!learn.lastWait || now() - learn.lastWait > 6 * HOUR) { learn.lastWait = now(); note('Learning', `Only ${recs.length} finished research trades so far — need 300 before changing anything.`); saveLearn(); } return false; }
+  learn.lastRun = now(); learn.learnedOnce = true;
   const cut = Math.floor(recs.length * 0.7), train = recs.slice(0, cut), test = recs.slice(cut);
   // ---- method 1: re-weight the checklist (walk-forward tested) + champion/challenger ----
   const A = ST.accounts;
@@ -1388,6 +1412,7 @@ async function main() {
   const tick = () => setTimeout(() => { try { scanAll(); } catch (e) { log('tick error', e.stack); } tick(); }, MIN - (now() % MIN) + 4000);
   tick();
   setInterval(saveState, 2 * MIN);
+  if (fbBase()) setInterval(() => checkManualTrades().catch(e => log('manual trades error', e.message)), MIN);
   setInterval(() => pollBinance1m().catch(() => {}), MIN);
   setInterval(saveCache, 10 * MIN);
   setInterval(() => { const before = new Set(M.keys()); discoverAll().then(() => { for (const coin of M.keys()) if (!before.has(coin) && wsUp && M.get(coin).venue !== 'binance') ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); }).catch(() => {}); }, 15 * MIN);
@@ -1404,6 +1429,91 @@ async function main() {
 }
 
 // =================== ONE-SHOT MODE (GitHub Actions): wake up, catch up on missed candles, trade, save, exit ===================
+// =================== SHARED MANUAL TRADES (the app's Firebase room) ===================
+// The phones close stops/targets live while the app is open. This closes them when both phones are closed:
+// each run reads the room's open trades, replays the 1m candles since the last check, and writes any fill/close back —
+// only if nobody changed that trade in the meantime (Firebase ETag), so a phone's action is never overwritten.
+const FB = { url: String(process.env.FIREBASE_URL || cfg.firebaseUrl || '').trim().replace(/\/$/, ''), room: String(process.env.FIREBASE_ROOM || cfg.firebaseRoom || '').trim() };
+const fbBase = () => (FB.url && FB.room ? `${FB.url}/perps/${encodeURIComponent(FB.room)}` : null);
+async function fbFetch(p, opts = {}) {
+  const r = await fetch(fbBase() + p + '.json', opts), txt = await r.text();
+  let j = null; try { j = JSON.parse(txt); } catch (e) {}
+  if (!r.ok) { const e = new Error(`Firebase ${r.status}: ${(j && j.error) || txt.slice(0, 120)}`); e.status = r.status; throw e; }
+  return { j, etag: r.headers.get('etag') };
+}
+function manualClosePart(t, frac, price, why, maker, at) { // same maths as the app's closePart()
+  frac = Math.min(frac, t.left); if (frac <= 0) return;
+  const fee = frac * t.coins * price * (maker ? (t.feeMk ?? t.feeOut) : t.feeOut);
+  t.realised = (t.realised || 0) + frac * t.coins * t.dir * (price - t.entry) - fee;
+  t.left = +(t.left - frac).toFixed(6); (t.closes = t.closes || []).push({ frac, px: price, t: at, why, by: 'Brain' });
+  if (t.left <= 1e-6) {
+    const pnl = t.realised - t.notional * t.feeIn + (t.funding || 0);
+    Object.assign(t, { status: 'CLOSED', exit: price, exitTime: at, closeTime: at, closeDay: istDay(at), pnl, r: pnl / t.riskUsd, reasonOut: why });
+  }
+}
+function replayManual(t, bars) { // closed 1m candles, oldest first; when stop and target touch in one candle, assume the stop (worst case)
+  const notes = [];
+  for (const b of bars) {
+    const at = b.timestamp + MIN;
+    if (t.status === 'PENDING') {
+      if (!(t.dir === 1 ? b.low <= t.limit : b.high >= t.limit)) continue;
+      const fillPx = t.limit, R = Math.abs(fillPx - t.initStop);
+      Object.assign(t, { status: 'OPEN', entry: fillPx, openTime: at, notional: t.coins * fillPx, margin: t.coins * fillPx / t.lev, tp1: fillPx + t.dir * 1.5 * R, tp2: fillPx + t.dir * 3 * R,
+        tp1Done: false, liq: Engine.liqPrice(fillPx, t.dir, t.lev, t.maxLev), riskUsd: t.coins * fillPx * (R / fillPx + t.feeIn + t.feeOut) });
+      if (t.tpMode === 'single' && t.tp) { t.tp1 = t.tp; t.tp2 = t.tp; }
+      notes.push(`limit filled at ${px(fillPx)}`);
+      continue;                                    // the fill candle itself is not checked for exits (we don't know the order inside it)
+    }
+    if (t.status !== 'OPEN') break;
+    const d = t.dir, adverse = (lvl) => (d === 1 ? b.low <= lvl : b.high >= lvl), favour = (lvl) => (d === 1 ? b.high >= lvl : b.low <= lvl);
+    const worse = (lvl) => (d === 1 ? Math.min(lvl, b.open) : Math.max(lvl, b.open)); // gap through the level → fill at the open
+    const R = Math.abs(t.entry - t.initStop) || 1e-12;
+    t.mfe = Math.max(t.mfe || 0, ((d === 1 ? b.high : b.low) - t.entry) * d / R); t.mae = Math.min(t.mae || 0, ((d === 1 ? b.low : b.high) - t.entry) * d / R);
+    if (t.liq && adverse(t.liq) && (d === 1 ? t.liq >= t.stop : t.liq <= t.stop)) {
+      t.realised = (t.realised || 0) - t.margin * t.left; t.left = 0; const pnl = t.realised - t.notional * t.feeIn;
+      Object.assign(t, { status: 'CLOSED', exit: t.liq, exitTime: at, closeTime: at, closeDay: istDay(at), pnl, r: pnl / t.riskUsd, reasonOut: 'LIQUIDATED' }); notes.push('liquidated'); break;
+    }
+    if (adverse(t.stop)) { const why = t.stop === t.initStop ? 'Stop' : 'Stop (moved)'; manualClosePart(t, t.left, worse(t.stop), why, false, at); notes.push(why.toLowerCase() + ' hit'); break; }
+    if (t.tpMode === 'plan') {
+      if (!t.tp1Done && favour(t.tp1)) { manualClosePart(t, 0.5, t.tp1, 'TP1', true, at); t.tp1Done = true; t.stop = t.entry; notes.push('TP1 hit, stop to entry'); }
+      if (t.tp1Done && t.status === 'OPEN' && favour(t.tp2)) { manualClosePart(t, t.left, t.tp2, 'TP2', true, at); notes.push('TP2 hit'); }
+    } else if (t.tpMode === 'single' && t.tp && favour(t.tp)) { manualClosePart(t, t.left, t.tp, 'TP', true, at); notes.push('target hit'); }
+  }
+  return notes;
+}
+async function checkManualTrades() {
+  if (!fbBase() || MOCK) return;
+  let all;
+  try { all = (await fbFetch('/trades')).j || {}; } catch (e) { log('Manual trades: ' + e.message); return; }
+  ST.manual = ST.manual || {};
+  let checked = 0, changed = 0;
+  for (const [id, t] of Object.entries(all)) {
+    if (!t || t.deleted || t.legacy || (t.status !== 'OPEN' && t.status !== 'PENDING')) { delete ST.manual[id]; continue; }
+    const start = t.status === 'PENDING' ? (t.created ? Math.floor(t.created / (t.created > 1e14 ? 1000 : 1)) : now() - HOUR) : (t.openTime || now() - HOUR);
+    const from = Math.max(ST.manual[id] || 0, start), endClosed = Math.floor(now() / MIN) * MIN;
+    if (endClosed - from < MIN) continue;
+    let bars;
+    try { bars = (await fetchBars(t.coin, '1m', Math.min(1400, Math.ceil((now() - from) / MIN) + 2))).filter(b => b.timestamp >= from && b.timestamp + MIN <= now()); }
+    catch (e) { log('Manual trades: candles failed for', t.coin, e.message); continue; }
+    checked++;
+    if (!bars.length) continue;
+    const before = JSON.stringify(t), tt = JSON.parse(before), notes = replayManual(tt, bars);
+    if (!notes.length) { ST.manual[id] = bars[bars.length - 1].timestamp + MIN; continue; }
+    try {
+      const cur = await fbFetch('/trades/' + encodeURIComponent(id), { headers: { 'X-Firebase-ETag': 'true' } });
+      if (JSON.stringify(cur.j) !== before) { log('Manual trade', id, 'changed on a phone meanwhile — re-checking next run'); continue; }
+      tt._u = now(); tt._by = 'Brain';
+      await fbFetch('/trades/' + encodeURIComponent(id), { method: 'PUT', headers: { 'if-match': cur.etag, 'content-type': 'application/json' }, body: JSON.stringify(tt) });
+      ST.manual[id] = bars[bars.length - 1].timestamp + MIN; changed++;
+      const side = tt.dir === 1 ? 'long' : 'short', res = tt.status === 'CLOSED' ? ` · ${tt.pnl >= 0 ? '+' : '−'}$${Math.abs(tt.pnl).toFixed(2)} (${fmt(tt.r)}R)` : '';
+      const text = `${String(tt.coin).replace('xyz:', '')} ${side}: ${notes.join(', ')}${res} — closed by the server while the app was shut`;
+      await fbFetch('/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: { '.sv': 'timestamp' }, by: 'Brain', text, trade: id }) }).catch(() => {});
+      log('Manual trade', id, text);
+    } catch (e) { log('Manual trade', id, e.status === 412 ? 'changed on a phone meanwhile — re-checking next run' : e.message); }
+  }
+  if (checked || changed) log(`Manual trades: ${checked} checked, ${changed} updated`);
+}
+
 async function runOnce() {
   const T0 = Date.now(), LIMIT = (+process.env.PERPS_BUDGET_MIN || 18) * MIN;
   log(`Perps Shadow brain v${VERSION} — one-shot run · venues ${cfg.venues.join('+')} · TFs ${cfg.timeframes.join(',')}`);
@@ -1432,6 +1542,7 @@ async function runOnce() {
   }
   log(`Candles: ${fast} caught up, ${full} loaded fresh, ${left} left for the next run`);
   scanAll();
+  try { await checkManualTrades(); } catch (e) { log('manual trades error', e.message); }
   const ist = new Date(now() + 330 * MIN), weekly = ist.getUTCDay() === 0 && ist.getUTCHours() >= 3 && now() - learn.lastRun > 2 * DAY, first = !learn.lastRun && researchCount >= 300;
   if (weekly || first) { try { await learnNow(weekly ? 'weekly' : 'first'); } catch (e) { log('learn error', e.message); } }
   if (ist.getUTCDay() === 0 && ist.getUTCHours() >= 9 && now() - (learn.lastWeekly || 0) > 6 * DAY) {
