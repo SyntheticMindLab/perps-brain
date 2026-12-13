@@ -223,6 +223,40 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
 .venue-btn.bn{color:#f0b90b;border-color:#f0b90b66}.venue-btn.pf{color:#5fe0a8;border-color:#5fe0a866}
 .score .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0}.score .badge{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
 .badge.ok{background:#26a69a33;color:#5fe0a8}.badge.no{background:#ef535033;color:#ff8a80}
+/* ===== v4: one icon set, two-phone sync, compact states ===== */
+.nav button .i svg,.icon-btn svg,.tool svg,.brain-chip svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
+.nav button .i{height:22px;display:grid;place-items:center}
+.tool svg{width:18px;height:18px;flex-shrink:0}
+.tool{gap:5px;flex-shrink:0}
+.brain-chip{display:flex;align-items:center;gap:4px;padding:4px 7px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);font-size:11.5px;min-height:32px;white-space:nowrap}
+.brain-chip svg{width:15px;height:15px;color:var(--purple)}
+.brain-chip[hidden],.tool[hidden]{display:none}
+@media (max-width:380px){.brain-chip span{display:none}}
+.sync-btn{min-width:22px;min-height:40px;display:grid;place-items:center}
+.sync-btn:has(.dot[hidden]){display:none}
+.dot.sync{width:8px;height:8px;outline:2px solid var(--panel);box-shadow:none}
+.dot.sync.live{background:var(--blue);box-shadow:0 0 6px var(--blue)}
+.verdict.slim{min-height:0;padding:3px 8px;border-width:1px;margin-top:4px}
+.verdict.slim .v-sub{display:none}.verdict.slim .pill{padding:3px 7px;font-size:10px}.verdict.slim .v-title{font-size:12px;font-weight:700}
+.sheet.half:not(.tall){height:52%}
+.subnav{margin-top:-4px}
+.toast-act{margin-left:8px;color:var(--blue);font-weight:900;padding:2px 6px;border:1px solid rgba(90,162,255,.5);border-radius:7px}
+.act-row{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:baseline;padding:7px 2px;border-bottom:1px solid rgba(36,48,66,.6);font-size:12px}
+.act-who{font-weight:900;font-size:11px;padding:1px 6px;border-radius:6px;background:var(--panel)}
+.act-who.me{color:var(--blue)}.act-who.them{color:var(--amber)}.act-who.bot{color:var(--purple)}
+.help ol{margin:6px 0 6px 18px;display:flex;flex-direction:column;gap:3px}.help summary{cursor:pointer;font-weight:700;color:var(--blue);min-height:30px;display:flex;align-items:center}
+pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:11px;overflow:auto;user-select:all;-webkit-user-select:all;margin:6px 0}
+@media (orientation: landscape) and (max-height: 540px){
+  body{grid-template-columns:auto auto minmax(0,1fr) 56px}
+  .tools{width:46px;padding:3px;gap:2px}
+  .tool{min-height:27px!important;height:27px;padding:0!important}
+  .tool svg{width:17px;height:17px}
+  .tool .tl{display:none}
+  .nav button .i svg{width:18px;height:18px}
+  .nav button{font-size:9.5px!important}
+  .brain-chip span{display:none}
+  .sheet.half{height:100%!important}
+}
 </style>
 </head>
 <body>
@@ -231,9 +265,11 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
   <button class="venue-btn pf" id="venueBtn" onclick="UI.toggleVenue()" aria-label="Switch exchange">PUMP</button>
   <div class="px-wrap"><span class="px num" id="pxLast">--</span><span class="chg num" id="pxChg">--</span></div>
   <div class="spacer"></div>
-  <span class="dot" id="feedDot" title="Feed status"></span>
-  <button class="icon-btn" id="sndBtn" onclick="UI.toggleSound()" aria-label="Sound">🔔</button>
-  <button class="icon-btn" onclick="UI.openSettings()" aria-label="Settings">⚙️</button>
+  <button class="brain-chip" id="brainChip" hidden onclick="UI.nav('lab')" aria-label="Brain account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></svg><b class="num" id="brainEq"></b><span class="num" id="brainRet"></span></button>
+  <button class="sync-btn" id="syncBtn" onclick="UI.showActivity()" aria-label="Sync status"><span class="dot" id="syncDot" hidden></span></button>
+  <span class="dot" id="feedDot" title="Price feed"></span>
+  <button class="icon-btn" id="sndBtn" onclick="UI.toggleSound()" aria-label="Sound"></button>
+  <button class="icon-btn" onclick="UI.openSettings()" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </div>
 
 <div class="tfrow" id="tfRow">
@@ -265,19 +301,19 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
       <div class="draw-hint" id="drawHint"></div>
     </div>
     <div class="tools" id="tools">
-      <button class="tool on" data-tool="pan">✋ Pan</button>
-      <button class="tool" data-tool="segment">╱ Trend</button>
-      <button class="tool" data-tool="rayLine">↗ Ray</button>
-      <button class="tool" data-tool="horizontalStraightLine">― Level</button>
-      <button class="tool" data-tool="zoneBox">▭ Zone</button>
-      <button class="tool" data-tool="fibonacciLine">Fib</button>
-      <button class="tool" data-tool="rulerBox">📏</button>
-      <button class="tool" data-tool="alertLine">🔔 Alert</button>
-      <button class="tool on" id="magBtn" onclick="UI.toggleMagnet()">🧲</button>
-      <button class="tool" onclick="UI.undo()">↩</button>
-      <button class="tool danger" id="delSelBtn" hidden onclick="UI.deleteSelected()">🗑 Selected</button>
-      <button class="tool" onclick="UI.toLive()">⇥ Live</button>
-      <button class="tool danger" onclick="UI.clearDrawings()">⌫ All</button>
+      <button class="tool on" data-tool="pan" title="Pan" aria-label="Pan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg><span class="tl">Pan</span></button>
+      <button class="tool" data-tool="segment" title="Trend" aria-label="Trend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg><span class="tl">Trend</span></button>
+      <button class="tool" data-tool="rayLine" title="Ray" aria-label="Ray"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L20 4M14 4h6v6"/><circle cx="5" cy="19" r="2"/></svg><span class="tl">Ray</span></button>
+      <button class="tool" data-tool="horizontalStraightLine" title="Level" aria-label="Level"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20"/></svg><span class="tl">Level</span></button>
+      <button class="tool" data-tool="zoneBox" title="Zone" aria-label="Zone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="1.5"/></svg><span class="tl">Zone</span></button>
+      <button class="tool" data-tool="fibonacciLine" title="Fib" aria-label="Fib"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 10h18M3 14h18M3 19h18" opacity=".9"/></svg><span class="tl">Fib</span></button>
+      <button class="tool" data-tool="rulerBox" title="Measure" aria-label="Measure"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="8" width="20" height="8" rx="1.5"/><path d="M6 8v3M10 8v4M14 8v3M18 8v4"/></svg><span class="tl">Measure</span></button>
+      <button class="tool" data-tool="alertLine" title="Alert" aria-label="Alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Alert</span></button>
+      <button class="tool on" id="magBtn" onclick="UI.toggleMagnet()" title="Magnet" aria-label="Magnet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v8a7 7 0 0 0 14 0V3h-4v8a3 3 0 0 1-6 0V3z"/><path d="M5 7h4M15 7h4"/></svg><span class="tl">Magnet</span></button>
+      <button class="tool" onclick="UI.undo()" title="Undo last drawing" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span class="tl">Undo</span></button>
+      <button class="tool danger" id="delSelBtn" hidden onclick="UI.deleteSelected()" title="Delete selected" aria-label="Delete selected"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span class="tl">Selected</span></button>
+      <button class="tool" onclick="UI.toLive()" title="Jump to live" aria-label="Jump to live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h12M12 7l5 5-5 5M20 5v14"/></svg><span class="tl">Live</span></button>
+      <button class="tool danger" onclick="UI.clearDrawings()" title="Delete all drawings on this coin" aria-label="Delete all drawings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11l4 5M14 11l-4 5"/></svg><span class="tl">All</span></button>
     </div>
   </div>
 
@@ -288,6 +324,7 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
 
       <!-- RADAR -->
       <div class="pane" id="pane-radar">
+        <div class="tabs subnav"><button data-v="radar" onclick="UI.nav('radar')">This chart (Radar)</button><button data-v="signals" onclick="UI.nav('signals')">Bot signals</button></div>
         <div class="card" id="radarCard">
           <h4><span id="rTitle">Scanning…</span><span class="pill" id="rPill">--</span></h4>
           <div class="small" id="rSub"></div>
@@ -347,12 +384,13 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
       <!-- POSITIONS -->
       <div class="pane" id="pane-positions">
         <div class="kpis" id="pKpis"></div>
-        <div class="tabs" id="pTabs"><button data-v="pos">Positions</button><button data-v="ord">Orders</button><button data-v="hist">History</button><button data-v="stats">Stats</button></div>
+        <div class="tabs" id="pTabs"><button data-v="pos">Positions</button><button data-v="ord">Orders</button><button data-v="hist">History</button><button data-v="stats">Stats</button><button data-v="act">Activity</button></div>
         <div id="pBody" style="display:flex;flex-direction:column;gap:8px"></div>
       </div>
 
       <!-- SIGNALS (from your server) -->
       <div class="pane" id="pane-signals">
+        <div class="tabs subnav"><button data-v="radar" onclick="UI.nav('radar')">This chart (Radar)</button><button data-v="signals" onclick="UI.nav('signals')">Bot signals</button></div>
         <div class="chips" id="sgFilter"><button data-v="proven">Proven edge only</button><button data-v="all">All signals</button><button data-v="crypto">Crypto</button><button data-v="tradfi">Stocks &amp; more</button></div>
         <div id="sgBody" style="display:flex;flex-direction:column;gap:8px"></div>
       </div>
@@ -368,12 +406,11 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
 </div>
 
 <nav class="nav">
-  <button data-nav="chart" class="on" onclick="UI.nav('chart')"><span class="i">📈</span>Chart</button>
-  <button data-nav="radar" onclick="UI.nav('radar')"><span class="i">🎯</span>Radar</button>
-  <button data-nav="trade" onclick="UI.nav('trade')"><span class="i">🛡</span>Trade</button>
-  <button data-nav="positions" onclick="UI.nav('positions')"><span class="i">💼</span>Positions<span class="count" id="openCount" hidden>1</span></button>
-  <button data-nav="signals" onclick="UI.nav('signals')"><span class="i">⚡</span>Signals<span class="count" id="sigCount" hidden>1</span></button>
-  <button data-nav="lab" onclick="UI.nav('lab')"><span class="i">🧪</span>Lab</button>
+  <button data-nav="chart" class="on" onclick="UI.nav('chart')"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg></span>Chart</button>
+  <button data-nav="signals" onclick="UI.navSignals()"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>Signals<span class="count" id="sigCount" hidden>1</span></button>
+  <button data-nav="trade" onclick="UI.nav('trade')"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>Trade</button>
+  <button data-nav="positions" onclick="UI.nav('positions')"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg></span>Positions<span class="count" id="openCount" hidden>1</span></button>
+  <button data-nav="lab" onclick="UI.nav('lab')"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/></svg></span>Lab</button>
 </nav>
 
 <div class="backdrop" id="backdrop" onclick="UI.closeModals()"></div>
@@ -432,8 +469,26 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
   <label class="switch">Browser notifications <input type="checkbox" id="sNotif"></label>
   <label class="switch">Keep screen awake <input type="checkbox" id="sWake"></label>
   <label class="switch">Alert on new Radar setups <input type="checkbox" id="sSig"></label>
-  <div class="field"><label>FIREBASE URL (optional phone ↔ laptop sync)</label><input type="text" id="sFb" placeholder="https://your-project-default-rtdb.firebaseio.com"></div>
-  <div class="grid2"><button class="btn ghost" onclick="UI.syncNow()">🔄 Sync now</button><button class="btn" onclick="UI.saveSettings()">Save</button></div>
+  <h3 style="font-size:13px;margin-top:4px">Live sync between both phones</h3>
+  <div class="field"><label>YOUR NAME <span class="muted">shown next to your actions</span></label><input type="text" id="sName" maxlength="20" placeholder="e.g. Prakash" autocomplete="off"></div>
+  <div class="field"><label>FIREBASE DATABASE URL</label><input type="url" id="sFb" placeholder="https://<project-id>-default-rtdb.firebaseio.com" autocomplete="off"></div>
+  <div class="field"><label>ROOM CODE <span class="muted">same on both phones · keep it private</span></label>
+    <div class="sizebox"><input type="text" id="sRoom" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tap New, then send it to your friend"><div class="seg mini"><button type="button" onclick="UI.genRoom()">New</button><button type="button" onclick="UI.copyRoom()">Copy</button></div></div></div>
+  <div id="syncStatus" class="small"></div>
+  <details class="small help"><summary>Firebase setup (one time)</summary>
+    <ol><li>console.firebase.google.com → your project → <b>Realtime Database</b>.</li>
+    <li><b>Rules</b> tab → replace everything with the rules below → <b>Publish</b>.</li>
+    <li><b>Data</b> tab → copy the URL at the top into this box on <b>both</b> phones.</li>
+    <li>On one phone tap <b>New</b> → <b>Copy</b> → send the code to your friend → paste it here on their phone.</li>
+    <li>For the server to close stops while both phones are shut: GitHub repo → Settings → Secrets → Actions → add <b>FIREBASE_URL</b> and <b>FIREBASE_ROOM</b> (same values).</li></ol>
+    <pre class="rules">{
+  "rules": {
+    "perps": { "$room": { ".read": true, ".write": true } },
+    "pump_shadow_state": { ".read": true }
+  }
+}</pre>
+    Only someone with the room code can read or change your room.</details>
+  <div class="grid2"><button class="btn ghost" onclick="UI.syncNow()">Connect</button><button class="btn" onclick="UI.saveSettings()">Save</button></div>
 </div>
 
 <div class="modal" id="replayModal">
@@ -810,7 +865,8 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 
 const settings = Object.assign({ balance: 1000, riskPct: 1, dailyR: 3, lev: 5, feeIn: 0.045, feeOut: 0.045, atrMult: 1.5,
   minGrade: 'B', sound: true, vib: true, notif: false, wake: false, sigAlerts: true, stopMode: 'structure', uiScale: 'auto',
-  fbUrl: localStorage.getItem('pump_fb_url') || '' }, load(LS.set, {}));
+  fbUrl: localStorage.getItem('pump_fb_url') || '', room: '', userName: '' }, load(LS.set, {}));
+if (!settings.devId) { settings.devId = Math.random().toString(36).slice(2, 10); save(LS.set, settings); }
 const ui = Object.assign({ coin: 'BTC', tf: '15m', ind: { ema20: true, ema50: true, ema200: false, bb: false, rsi: true, vol: false, marks: true, plan: true } }, load(LS.ui, {}));
 ui.ind = Object.assign({ ema20: true, ema50: true, ema200: false, bb: false, rsi: true, vol: false, marks: true, plan: true }, ui.ind);
 let drawings = load(LS.draw, {});           // { COIN: [ {name, points:[{timestamp,value}], extendData} ] }
@@ -828,7 +884,7 @@ if (!trades) {
 }
 
 // ---------- runtime state ----------
-const st = {
+const st = { didOf: {}, bulkDraw: false, lastGone: null,
   meta: {}, coins: [], ctxs: {}, mids: {},
   gen: 0, liveCb: null, htfBars: [], htfS: null, htfTf: null,
   mark: null, funding: null, oracle: null, oi: null, prevDay: null, last: null,
@@ -939,6 +995,13 @@ function beep(freq = 660, dur = 0.16, times = 1) {
 }
 let toastTimer = null;
 function toast(msg, ms = 3500) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), ms); }
+const SND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg>', SND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l2 2H4M10 20a2 2 0 0 0 4 0M3 3l18 18"/></svg>';
+function setSndIcon() { const b = $('sndBtn'); if (b) b.innerHTML = settings.sound ? SND_ON : SND_OFF; }
+function toastAction(msg, label, fn, ms = 6000) {
+  const el = $('toast'); el.textContent = msg + '  ';
+  const b = document.createElement('button'); b.className = 'toast-act'; b.textContent = label; b.onclick = () => { el.classList.remove('on'); fn(); }; el.appendChild(b);
+  el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), ms);
+}
 function alertUser(msg, kind = 'info') {
   toast(msg, 6000);
   if (kind === 'bad') beep(330, 0.22, 2); else if (kind === 'trim') beep(780, 0.16, 2); else beep(920, 0.14, 1);
@@ -1347,6 +1410,7 @@ function renderHeader() {
 function setVerdict(pill, color, title, sub) {
   const p = $('vPill'); p.textContent = pill; p.style.background = color; p.style.color = '#0b0e13';
   $('verdict').style.borderColor = color; $('vTitle').textContent = title; $('vSub').textContent = sub;
+  $('verdict').classList.toggle('slim', pill === 'OFFLINE' || pill === 'LOADING');
 }
 const ACTION_COLOR = { STAY: '#26a69a', CAUTION: '#f5b942', TRIM: '#f5b942', LEAVE: '#ef5350' };
 function renderVerdict() {
@@ -1480,20 +1544,31 @@ function overlayEvents() {
     onDeselected: () => { st.selectedId = null; $('delSelBtn').hidden = true; },
   };
 }
+// Drawings are saved per coin. Removing overlays in bulk (coin switch, redraw after a sync) must never count as "you deleted
+// them" — the old code saved an empty list under the NEW coin while switching, which wiped that coin's lines.
 function saveDrawings() {
+  if (st.bulkDraw) return;
+  const coin = ui.coin;
   setTimeout(() => {
-    const list = chart.getOverlays({ groupId: 'user' }).filter(o => o.currentStep === -1 && o.points.length).map(o => ({
-      name: o.name, points: o.points.map(p => ({ timestamp: p.timestamp, value: p.value })), extendData: o.extendData ?? null,
-    }));
-    drawings[ui.coin] = list; save(LS.draw, drawings); pushFirebase();
+    if (st.bulkDraw || ui.coin !== coin) return;
+    const prev = drawings[coin] || [];
+    const list = chart.getOverlays({ groupId: 'user' }).filter(o => o.currentStep === -1 && o.points.length).map(o => {
+      const did = st.didOf[o.id] || (st.didOf[o.id] = newDid()), old = prev.find(d => d.did === did);
+      return { ...(old ? { _u: old._u, _by: old._by, _dev: old._dev } : {}), did, name: o.name, points: o.points.map(p => ({ timestamp: p.timestamp, value: p.value })), extendData: o.extendData ?? null };
+    });
+    const gone = prev.filter(d => !list.some(x => x.did === d.did));
+    drawings[coin] = list; Sync.flushDrawings();
+    if (gone.length) { st.lastGone = { coin, items: gone.map(d => ({ ...d })) }; toastAction(`Deleted ${gone.length === 1 ? 'a drawing' : gone.length + ' drawings'}`, 'Undo', () => UI.undoDelete()); }
   }, 0);
 }
+function bulkRemove(groups) { st.bulkDraw = true; try { groups.forEach(g => chart.removeOverlay({ groupId: g })); } finally { st.bulkDraw = false; } }
 function restoreDrawings() {
-  chart.removeOverlay({ groupId: 'user' }); chart.removeOverlay({ groupId: 'temp' });
-  (drawings[ui.coin] || []).forEach(d => chart.createOverlay({
-    name: d.name, groupId: 'user', points: d.points, extendData: d.extendData ?? undefined,
-    mode: 'normal', styles: styleFor(d.name), ...overlayEvents(),
-  }));
+  bulkRemove(['user', 'temp']); st.didOf = {};
+  (drawings[ui.coin] || []).forEach(d => {
+    if (!d.did) d.did = newDid();
+    const id = chart.createOverlay({ name: d.name, groupId: 'user', points: d.points, extendData: d.extendData ?? undefined, mode: 'normal', styles: styleFor(d.name), ...overlayEvents() });
+    if (id) st.didOf[Array.isArray(id) ? id[0] : id] = d.did;
+  });
 }
 function styleFor(name) {
   if (name === 'segment') return { line: { color: '#34d399', size: 2 } };
@@ -1509,7 +1584,8 @@ function setTool(t) {
   if (t === 'pan') { hint.style.display = 'none'; return; }
   if (t === 'rulerBox') chart.removeOverlay({ groupId: 'temp' });
   const steps = { horizontalStraightLine: 1, alertLine: 1 }[t] || 2;
-  hint.textContent = steps === 1 ? 'Tap the chart at the price level' : 'Tap start point, then tap end point';
+  const tname = { segment: 'Trend line', rayLine: 'Ray', horizontalStraightLine: 'Level', zoneBox: 'Zone', fibonacciLine: 'Fib', rulerBox: 'Measure', alertLine: 'Price alert' }[t] || t;
+  hint.textContent = tname + ' — ' + (steps === 1 ? 'tap the chart at the price level' : 'tap start point, then end point');
   hint.style.display = 'block';
   st.pendingId = chart.createOverlay({
     name: t, groupId: t === 'rulerBox' ? 'temp' : 'user', mode: st.magnet ? 'weak_magnet' : 'normal', modeSensitivity: 14,
@@ -1535,27 +1611,245 @@ function checkAlerts() {
       }
     });
   }
-  if (changed) { save(LS.draw, drawings); pushFirebase(); }
+  if (changed) Sync.flushDrawings();
 }
 
 // ---------- journal ----------
-function persistTrades() { save(LS.trades, trades); pushFirebase(); }
-// ---------- Firebase (unchanged behaviour: whole-state PUT/GET) ----------
-async function pushFirebase() {
-  if (!settings.fbUrl) return;
-  try { await fetch(`${settings.fbUrl}/pump_shadow_state.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trades, drawings, updatedAt: Date.now() }) }); } catch (e) {}
-}
-async function pullFirebase() {
-  if (!settings.fbUrl) return;
-  try {
-    const d = await (await fetch(`${settings.fbUrl}/pump_shadow_state.json`)).json();
-    if (d) {
-      if (Array.isArray(d.trades)) { trades = d.trades.map(t => t.entry != null && typeof t.entry === 'number' ? t : (t.legacy ? t : { id: t.id, legacy: true, coin: t.asset, dir: t.dir === 'SHORT' ? -1 : 1, setup: t.setup, status: t.status || 'OPEN', note: `${t.date || ''} ${t.lev || ''} ${t.entry || ''}` })); save(LS.trades, trades); }
-      if (d.drawings && !Array.isArray(d.drawings) && typeof d.drawings === 'object') { drawings = d.drawings; save(LS.draw, drawings); st.restoredFor = ''; if (chart.getDataList().length) { restoreDrawings(); st.restoredFor = ui.coin; } }
+function persistTrades() { save(LS.trades, trades); Sync.flushTrades(); }
+
+// ---------- Two-person live sync (Firebase Realtime Database: REST writes + live stream) ----------
+// Every trade and every drawing is its own record in the room, stamped with who changed it and when (_u, _by, _dev).
+// Both phones are equal: anyone can open, close, cancel, move a stop, draw or delete. Merge rules, when both act at once:
+//   trades   — further along wins (deleted > closed > open > pending; more partial closes > fewer), then the newest edit;
+//   drawings — the newest edit wins; deletes are kept as "deleted" records so a phone that never saw a line can't wipe it.
+const Sync = (() => {
+  const SHK = 'perps_v3_sync_shadow', QK = 'perps_v3_sync_queue';
+  const SH = Object.assign({ t: {}, d: {}, room: '' }, load(SHK, {}));   // last version Firebase holds, per item (to spot local changes)
+  const Q = new Map(Object.entries(load(QK, {})));                       // writes waiting to reach Firebase (survive reloads and offline time)
+  let es = null, base = '', state = 'off', detail = '', ready = false, draining = false, retryT = null, dirtyT = false, dirtyD = false, uiT = null, connT = null;
+  let ACT = [];                                                            // activity feed, oldest first
+  const me = () => (settings.userName || '').trim() || 'Someone';
+  const ok = () => !!(settings.fbUrl && (settings.room || '').trim().length >= 6);
+  // Firebase drops nulls and empty lists/objects and returns keys sorted — compare in that same shape, or every echo looks "changed"
+  const clean = (v) => {
+    if (Array.isArray(v)) { const a = v.map(x => { const c = clean(x); return c === undefined ? null : c; }); return a.length ? a : undefined; }
+    if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { const c = clean(v[k]); if (c !== undefined) o[k] = c; } return Object.keys(o).length ? o : undefined; }
+    if (v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v))) return undefined;
+    return v;
+  };
+  const meta = (o) => { const c = { ...o }; delete c._u; delete c._by; delete c._dev; return JSON.stringify(clean(c) || {}); };
+  const url = (p) => `${base}${p}.json`;
+  const saveShadow = () => { save(SHK, SH); save(QK, Object.fromEntries(Q)); };
+  const rank = (t) => (!t ? -1 : t.deleted ? 4 : t.status === 'CLOSED' ? 3 : t.status === 'OPEN' ? 2 : t.status === 'PENDING' ? 1 : 0);
+  function wins(a, b) { // should trade version a replace b?
+    const ra = rank(a), rb = rank(b); if (ra !== rb) return ra > rb;
+    const ca = (a.closes || []).length, cb = (b.closes || []).length; if (ca !== cb) return ca > cb;
+    return (a._u || 0) > (b._u || 0);
+  }
+  const lbl = (t) => `${String(t.coin || '').replace('xyz:', '').replace('BN:', '')} ${t.dir === 1 ? 'long' : 'short'}`;
+  async function errText(r) { const t = await r.text(); try { const j = JSON.parse(t); return `${r.status} ${j.error || t}`; } catch (e) { return `${r.status} ${t.slice(0, 80)}`; } }
+  function setStatus(s, d = '') {
+    state = s; detail = d;
+    const dot = $('syncDot'); if (dot) { dot.className = 'dot sync ' + ({ live: 'live', connecting: 'warn', reconnecting: 'warn', error: 'bad' }[s] || ''); dot.hidden = s === 'off'; dot.title = statusText(); }
+    const el = $('syncStatus'); if (el) { el.textContent = statusText(); el.className = 'small ' + (s === 'live' ? 'up' : s === 'error' ? 'down' : 'amber'); }
+  }
+  function statusText() {
+    if (!settings.fbUrl) return 'Sync off — add your Firebase URL';
+    if (!ok()) return 'Enter the same room code on both phones (6+ characters)';
+    return { live: `Live ✓ — changes from either phone show up in 1–2 seconds${Q.size ? ` · ${Q.size} waiting to upload` : ''}`, connecting: 'Connecting to Firebase…', reconnecting: 'Reconnecting… (your changes are kept and will upload)', error: 'Not syncing: ' + detail, off: 'Sync off' }[state] || state;
+  }
+
+  // ---- writes ----
+  function upload(path, value) { Q.set(path, value); saveShadow(); drain(); }
+  async function drain() {
+    if (draining || !ok() || !base) return; draining = true;
+    try {
+      while (Q.size) {
+        const [path, value] = Q.entries().next().value;
+        const r = await fetch(url(path), { method: value === null ? 'DELETE' : 'PUT', body: value === null ? undefined : JSON.stringify(value) });
+        if (!r.ok) { const e = await errText(r); setStatus('error', /permission/i.test(e) ? 'Firebase refused the write — check the database Rules (see below)' : e); throw new Error(e); }
+        if (Q.get(path) === value) Q.delete(path); saveShadow();
+      }
+      if (state === 'live') setStatus('live');
+    } catch (e) { clearTimeout(retryT); retryT = setTimeout(drain, 15000); }
+    finally { draining = false; }
+  }
+  async function act(text, key) {
+    if (!ok() || !base) return;
+    try { const r = await fetch(url('/activity'), { method: 'POST', body: JSON.stringify({ t: { '.sv': 'timestamp' }, by: me(), dev: settings.devId, text, key: key || null }) }); if (!r.ok) throw new Error(await errText(r)); } catch (e) {}
+  }
+  function activityFor(prev, t) {
+    const id = t.id, L = lbl(t), p = (v) => fpc(v, t.coin);
+    if (!prev || prev.deleted) {
+      if (t.status === 'PENDING') return act(`placed a limit ${L} at ${p(t.limit)} ($${(+t.notional || 0).toFixed(0)}, ${t.lev}×)`, `${id}:new`);
+      if (t.status === 'OPEN') return act(`opened ${L} $${(+t.notional || 0).toFixed(0)} at ${p(t.entry)} (${t.lev}×, stop ${p(t.stop)})`, `${id}:new`);
+      return;
     }
-    renderJournal(); renderPlan();
-  } catch (e) {}
-}
+    if (prev.status === 'PENDING' && t.status !== 'PENDING') act(`${L}: limit filled at ${p(t.entry)}`, `${id}:fill`);
+    if (t.status === 'CLOSED' && prev.status !== 'CLOSED') return act(`${L} closed (${t.reasonOut || 'manual'}) ${t.pnl >= 0 ? '+' : '−'}$${Math.abs(t.pnl || 0).toFixed(2)} (${(t.r >= 0 ? '+' : '−') + Math.abs(t.r || 0).toFixed(2)}R)`, `${id}:closed`);
+    const cn = (t.closes || []).length, pn = (prev.closes || []).length;
+    if (cn > pn) { const c = t.closes[cn - 1]; act(`${L}: ${c.why} — ${Math.round(c.frac * 100)}% closed at ${p(c.px)}`, `${id}:c${cn}`); }
+    if (t.status !== 'CLOSED' && t.stop !== prev.stop && !(cn > pn)) act(`${L}: stop moved to ${p(t.stop)}`, `${id}:s${t.stop}`);
+    if (t.status !== 'CLOSED' && (t.tp !== prev.tp || t.tpMode !== prev.tpMode)) act(`${L}: target changed${t.tpMode === 'single' && t.tp ? ' to ' + p(t.tp) : ''}`, `${id}:tp${t.tp}`);
+    if (t.status === 'PENDING' && t.limit !== prev.limit) act(`${L}: limit moved to ${p(t.limit)}`, `${id}:l${t.limit}`);
+  }
+  function stamp(o) { o._u = Date.now(); o._by = me(); o._dev = settings.devId; }
+
+  function flushTrades() {
+    if (!ok() || !ready) return;
+    const seen = new Set();
+    for (const t of trades) {
+      if (t.legacy || t.id == null) continue;
+      const id = String(t.id); seen.add(id);
+      const m = meta(t); if (SH.t[id] === m) continue;
+      const prev = SH.t[id] ? JSON.parse(SH.t[id]) : null;
+      stamp(t); SH.t[id] = m; upload('/trades/' + id, t); activityFor(prev, t);
+    }
+    for (const id of Object.keys(SH.t)) {
+      if (seen.has(id)) continue;
+      const prev = JSON.parse(SH.t[id]); if (prev.deleted) continue;
+      const tomb = { id: prev.id, deleted: true, coin: prev.coin, dir: prev.dir }; stamp(tomb); SH.t[id] = meta(tomb); upload('/trades/' + id, tomb);
+      act(prev.status === 'PENDING' ? `cancelled the limit ${lbl(prev)} at ${fpc(prev.limit, prev.coin)}` : `deleted the ${lbl(prev)} trade from the journal`, `${id}:del`);
+    }
+    save(LS.trades, trades); saveShadow();
+  }
+  const dKey = (coin, did) => coin + '|' + did;
+  const dPath = (coin, did) => `/drawings/${encodeURIComponent(coin)}/${did}`;
+  function flushDrawings() {
+    if (!ok() || !ready) { save(LS.draw, drawings); return; }
+    for (const coin of Object.keys(drawings)) {
+      const seen = new Set();
+      for (const d of drawings[coin] || []) {
+        if (!d.did) d.did = newDid();
+        const k = dKey(coin, d.did); seen.add(k);
+        const m = meta(d); if (SH.d[k] === m) continue;
+        stamp(d); SH.d[k] = m; upload(dPath(coin, d.did), d);
+      }
+      for (const k of Object.keys(SH.d)) {
+        if (!k.startsWith(coin + '|') || seen.has(k)) continue;
+        if (JSON.parse(SH.d[k]).deleted) continue;
+        const tomb = { did: k.slice(coin.length + 1), deleted: true }; stamp(tomb); SH.d[k] = meta(tomb); upload(dPath(coin, tomb.did), tomb);
+      }
+    }
+    save(LS.draw, drawings); saveShadow();
+  }
+
+  // ---- remote changes ----
+  function applyTrade(id, r) {
+    if (r == null || typeof r !== 'object') return;
+    id = String(id); SH.t[id] = meta(r);
+    const i = trades.findIndex(t => !t.legacy && String(t.id) === id), l = i >= 0 ? trades[i] : null;
+    if (l && meta(l) === meta(r)) return;                       // already the same (usually our own write coming back)
+    if (l && wins(l, r)) return;                                // ours is further along → flushTrades re-uploads it
+    if (r.deleted) { if (i >= 0) trades.splice(i, 1); else return; }
+    else if (i >= 0) trades[i] = r; else trades.push(r);
+    dirtyT = true;
+  }
+  function applyDraw(coin, did, r) {
+    if (r == null || typeof r !== 'object') return;
+    const k = dKey(coin, did); SH.d[k] = meta(r);
+    const arr = drawings[coin] || (drawings[coin] = []), i = arr.findIndex(d => d.did === did), l = i >= 0 ? arr[i] : null;
+    if (l && meta(l) === meta(r)) return;
+    if (l && (l._u || 0) > (r._u || 0)) return;                // ours is newer → flushDrawings re-uploads it
+    if (r.deleted) { if (i >= 0) arr.splice(i, 1); else return; }
+    else if (i >= 0) arr[i] = r; else arr.push(r);
+    if (coin === ui.coin) dirtyD = true;
+  }
+  function addActivity(key, a, live) {
+    if (!a || typeof a !== 'object' || ACT.some(x => x.id === key)) return;
+    const e = { id: key, t: +a.t || Date.now(), by: a.by || '?', dev: a.dev, text: String(a.text || ''), key: a.key };
+    ACT.push(e); ACT.sort((x, y) => x.t - y.t); if (ACT.length > 400) ACT.splice(0, ACT.length - 400);
+    if (live && e.dev !== settings.devId && !(e.key && ACT.some(x => x !== e && x.key === e.key))) alertUser(`👥 ${e.by}: ${e.text}`, /closed.*−|Stop|liquidated/i.test(e.text) ? 'bad' : 'info');
+    if (st.sheet === 'positions' && pTab === 'act') throttledPositions();
+  }
+  function applyAll(room) {
+    room = room || {};
+    const rt = room.trades || {}, rd = room.drawings || {};
+    for (const id of Object.keys(SH.t)) if (!(id in rt)) delete SH.t[id];       // Firebase lost it (room reset) → local copy uploads again
+    for (const k of Object.keys(SH.d)) { const c = k.slice(0, k.indexOf('|')), did = k.slice(c.length + 1); if (!rd[c] || !(did in rd[c])) delete SH.d[k]; }
+    for (const id in rt) applyTrade(id, rt[id]);
+    for (const c in rd) for (const did in rd[c]) applyDraw(c, did, rd[c][did]);
+    ACT = []; const ra = room.activity || {}; for (const k in ra) addActivity(k, ra[k], false);
+    const ks = Object.keys(ra).sort((a, b) => (ra[a].t || 0) - (ra[b].t || 0));
+    if (ks.length > 450) ks.slice(0, ks.length - 400).forEach(k => fetch(url('/activity/' + k), { method: 'DELETE' }).catch(() => {}));   // keep the feed small
+  }
+  function onEvent(path, data, isPatch) {
+    if (isPatch) { for (const k in data || {}) onEvent((path === '/' ? '' : path) + '/' + k, data[k], false); return; }
+    const seg = path.split('/').filter(Boolean).map(decodeURIComponent);
+    if (!seg.length) { applyAll(data); if (!ready) { ready = true; migrateOld(); } SH.room = base; }
+    else if (seg[0] === 'trades') {
+      if (seg.length === 1) { for (const id in data || {}) applyTrade(id, data[id]); }
+      else if (seg.length === 2) applyTrade(seg[1], data);
+      else refetch('/trades/' + seg[1], v => applyTrade(seg[1], v));
+    } else if (seg[0] === 'drawings') {
+      if (seg.length === 1) { for (const c in data || {}) for (const d in data[c] || {}) applyDraw(c, d, data[c][d]); }
+      else if (seg.length === 2) { for (const d in data || {}) applyDraw(seg[1], d, data[d]); }
+      else if (seg.length === 3) applyDraw(seg[1], seg[2], data);
+      else refetch(dPath(seg[1], seg[2]), v => applyDraw(seg[1], seg[2], v));
+    } else if (seg[0] === 'activity') {
+      if (seg.length === 1) { for (const k in data || {}) addActivity(k, data[k], ready); }
+      else if (seg.length === 2) addActivity(seg[1], data, ready);
+    }
+    afterRemote();
+  }
+  async function refetch(p, fn) { try { const r = await fetch(url(p)); if (r.ok) { fn(await r.json()); afterRemote(); } } catch (e) {} }
+  function afterRemote() {
+    clearTimeout(uiT);
+    uiT = setTimeout(() => {
+      saveShadow(); flushTrades(); flushDrawings();               // upload anything where ours won, and first-time local-only items
+      if (dirtyT) { dirtyT = false; save(LS.trades, trades); st.levelsSig = null; renderLevels(); updateBadges(); if (st.sheet === 'positions') renderPositions(); if (st.sheet === 'trade') renderTicket(); }
+      if (dirtyD) redrawRemote();
+    }, 120);
+  }
+  function redrawRemote() {
+    const p = st.pendingId && chart.getOverlays({ id: st.pendingId })[0];
+    if ((p && p.currentStep !== -1) || st.dragging) { setTimeout(redrawRemote, 1000); return; }   // don't interrupt a line you're drawing
+    dirtyD = false; save(LS.draw, drawings);
+    if (chart.getDataList().length) { restoreDrawings(); st.restoredFor = ui.coin; }
+  }
+  async function migrateOld() {               // one time: bring in what the old whole-state sync saved
+    if (localStorage.getItem('perps_v3_old_merged') === settings.fbUrl) return;
+    try {
+      const r = await fetch(`${settings.fbUrl}/pump_shadow_state.json`); if (!r.ok) return;
+      const d = await r.json(); localStorage.setItem('perps_v3_old_merged', settings.fbUrl); if (!d) return;
+      let n = 0;
+      if (Array.isArray(d.trades)) for (const t of d.trades) if (t && t.entry != null && !t.legacy && !trades.some(x => String(x.id) === String(t.id)) && !SH.t[String(t.id)]) { trades.push(t); n++; }
+      if (d.drawings && typeof d.drawings === 'object') for (const c in d.drawings) for (const dr of d.drawings[c] || []) {
+        const arr = drawings[c] || (drawings[c] = []);
+        if (!arr.some(x => x.name === dr.name && JSON.stringify(x.points) === JSON.stringify(dr.points))) { arr.push({ ...dr, did: newDid() }); n++; if (c === ui.coin) dirtyD = true; }
+      }
+      if (n) { dirtyT = true; toast(`Brought in ${n} item(s) from the old sync`); afterRemote(); }
+    } catch (e) {}
+  }
+
+  // ---- live connection ----
+  function disconnect() { if (es) { es.close(); es = null; } clearTimeout(connT); }
+  function connect() {
+    disconnect(); ready = false;
+    if (!ok()) { base = ''; setStatus(settings.fbUrl ? 'error' : 'off', settings.fbUrl ? 'enter the same room code on both phones' : ''); return; }
+    base = `${settings.fbUrl.replace(/\/$/, '')}/perps/${encodeURIComponent(settings.room.trim())}`;
+    if (SH.room && SH.room !== base) { SH.t = {}; SH.d = {}; Q.clear(); }    // switched room/database → treat everything here as new
+    setStatus('connecting');
+    try { es = new EventSource(url('')); } catch (e) { setStatus('error', 'this Firebase URL is not valid'); return; }
+    es.addEventListener('put', (e) => { try { const m = JSON.parse(e.data); onEvent(m.path, m.data, false); if (state !== 'live') { setStatus('live'); drain(); } } catch (x) {} });
+    es.addEventListener('patch', (e) => { try { const m = JSON.parse(e.data); onEvent(m.path, m.data, true); } catch (x) {} });
+    es.addEventListener('cancel', () => { setStatus('error', 'Firebase refused access — check the database Rules (see below)'); disconnect(); });
+    es.addEventListener('auth_revoked', () => { setStatus('error', 'Firebase access revoked'); disconnect(); });
+    es.onerror = () => { if (state === 'error') return; setStatus('reconnecting'); if (es && es.readyState === 2) probe(); };
+  }
+  async function probe() {                    // the stream closed for good: find out why, then retry
+    try {
+      const r = await fetch(url('') + '?shallow=true');
+      if (!r.ok) { const e = await errText(r); setStatus('error', /permission/i.test(e) ? 'Firebase refused access — check the database Rules (see below)' : e); }
+    } catch (e) { setStatus('reconnecting'); }
+    clearTimeout(connT); connT = setTimeout(connect, state === 'error' ? 30000 : 5000);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ok() && (!es || es.readyState === 2)) connect(); });
+  window.addEventListener('online', () => { if (ok()) { if (!es || es.readyState === 2) connect(); drain(); } });
+
+  return { connect, flushTrades, flushDrawings, statusText, setStatus, get activity() { return ACT; }, get state() { return state; }, ok };
+})();
+const newDid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // ---------- asset / timeframe switching ----------
 async function loadMeta() {
@@ -1582,7 +1876,7 @@ function setCoin(coin, first) {
   const c = st.ctxs[coin];
   st.last = c ? +c.midPx || +c.markPx : null; st.mark = c ? +c.markPx : null; st.funding = c ? +c.funding : null; st.prevDay = c ? +c.prevDayPx : null; st.oracle = c ? +c.oraclePx : null; st.oi = c ? +c.openInterest : null;
   st.setup = null; st.verdict = null; st.lastClosedTs = null; st.lastAlertKey = ''; st.restoredFor = ''; st.levelsSig = null; st.htfBars = []; st.htfS = null;
-  chart.removeOverlay({ groupId: 'user' }); chart.removeOverlay({ groupId: 'levels' }); chart.removeOverlay({ groupId: 'temp' });
+  bulkRemove(['user', 'levels', 'temp']);
   setVerdict('LOADING', '#5a6476', `Loading ${coin}…`, '');
   Feed.sub({ type: 'activeAssetCtx', coin });
   const m = st.meta[coin];
@@ -1605,13 +1899,14 @@ const UI = {
     const desktop = matchMedia('(min-width:900px) and (min-height:541px)').matches;
     if (name === 'chart' && desktop) name = 'radar';
     st.sheet = name;
-    document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === name));
+    if (name === 'radar' || name === 'signals') { st.sigSub = name; document.querySelectorAll('.subnav button').forEach(b => b.classList.toggle('on', b.dataset.v === name)); }
+    document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (name === 'radar' ? 'signals' : name)));
     if (name === 'chart') $('sheet').classList.remove('open'); else openSheet(name);
     if (name === 'journal') renderJournal();
     if (name === 'radar') renderRadar();
     st.levelsSig = null; renderPlan();
   },
-  toggleSound() { settings.sound = !settings.sound; save(LS.set, settings); $('sndBtn').textContent = settings.sound ? '🔔' : '🔕'; unlockAudio(); if (settings.sound) beep(660); },
+  toggleSound() { settings.sound = !settings.sound; save(LS.set, settings); setSndIcon(); unlockAudio(); if (settings.sound) beep(660); },
   toggleMagnet() { st.magnet = !st.magnet; $('magBtn').classList.toggle('on', st.magnet); },
   undo() {
     const list = chart.getOverlays({ groupId: 'user' }).filter(o => o.currentStep === -1);
@@ -1663,10 +1958,10 @@ const UI = {
     } else settings.notif = wantNotif && 'Notification' in window;
     settings.fbUrl = $('sFb').value.trim().replace(/\/$/, ''); localStorage.setItem('pump_fb_url', settings.fbUrl);
     settings.uiScale = $('sUi').value; applyScale(); st.levelsSig = null;
-    save(LS.set, settings); $('sndBtn').textContent = settings.sound ? '🔔' : '🔕';
+    save(LS.set, settings); setSndIcon();
     applyWake(); st.sigCacheKey = ''; applyIndicators(); renderPlan(); analyze(); UI.closeModals(); toast('Settings saved');
   },
-  syncNow() { settings.fbUrl = $('sFb').value.trim().replace(/\/$/, ''); localStorage.setItem('pump_fb_url', settings.fbUrl); save(LS.set, settings); pullFirebase().then(() => toast(settings.fbUrl ? 'Synced from Firebase' : 'No Firebase URL set')); },
+  syncNow() { UI.saveSync(); },
   closeModals() { document.querySelectorAll('.modal,.popover').forEach(m => m.classList.remove('on')); $('backdrop').classList.remove('on'); },
   loadSignal() {
     const s = st.setup; if (!s) return;
@@ -1761,9 +2056,11 @@ setInterval(() => { if (st.sheet === 'trade') renderPlan(); }, 5000);
 
 // ===================== v3: order ticket, paper positions, signals, lab, replay, guards =====================
 if (!settings.v3) { Object.assign(settings, { balance: 500, feeIn: 0.095, feeOut: 0.095, v3: true }); save(LS.set, settings); }
-const V3D = { feeMaker: 0.065, slip: 0.02, units: 'usd', srv: '', key: '', g: { cdN: 3, cdMin: 60, dayPct: 6, maxRiskPct: 5, maxOpen: 5, reason: true, warnHtf: true } };
+const DEFAULT_SRV = 'https://raw.githubusercontent.com/SyntheticMindLab/perps-brain/data';
+const V3D = { feeMaker: 0.065, slip: 0.02, units: 'usd', srv: DEFAULT_SRV, key: '', g: { cdN: 3, cdMin: 60, dayPct: 6, maxRiskPct: 5, maxOpen: 5, reason: true, warnHtf: true } };
 for (const k in V3D) if (settings[k] == null) settings[k] = V3D[k];
 settings.g = Object.assign({}, V3D.g, settings.g || {});
+if (!settings.srv && !settings.srvDefaulted) { settings.srv = DEFAULT_SRV; settings.srvDefaulted = true; save(LS.set, settings); }
 // migrate open trades from the old single-trade tracker
 trades.forEach(t => { if (!t.legacy && t.status === 'OPEN' && t.left == null) { t.left = t.tp1Done ? 0.5 : 1; t.realised = t.tp1Done ? 0.5 * t.coins * t.dir * (t.tp1 - t.entry) - 0.5 * t.coins * t.tp1 * t.feeOut : 0; t.tpMode = 'plan'; t.margin = t.notional / t.lev; t.closes = []; t.src = t.agreed ? 'tool' : 'own'; t.liq = Engine.liqPrice(t.entry, t.dir, t.lev, t.maxLev || 20); } });
 
@@ -1832,6 +2129,20 @@ function tkCalc() {
   else if (tk.tpMode === 'single' && tk.tp) profit = coins * tk.dir * (tk.tp - fill) - notional * f.tin - coins * tk.tp * f.mk;
   return { entry, fill, stop, sd, valid, notional, lev, margin, coins, riskUsd, R, tp1, tp2, liq, liqOk, profit, fees: notional * f.tin + notional * f.tout };
 }
+// Real-market hours behind TradFi perps (same rules as the brain): stocks/ETFs/indexes NYSE 9:30–16:00 New York, Mon–Fri;
+// commodities CME Sun 18:00 → Fri 17:00 with a daily 17:00–18:00 break; both closed on NYSE holidays.
+const NYSE_HOLIDAYS = new Set(['2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26', '2026-12-25',
+  '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24']);
+const NYSE_EARLY = new Set(['2026-11-27', '2026-12-24', '2027-11-26']), COMMOD = new Set(['CL', 'BRENTOIL', 'GOLD', 'SILVER', 'NATGAS', 'COPPER', 'PLATINUM', 'PALLADIUM']);
+const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' });
+function tradfiOpen(coin, t) {
+  const o = {}; for (const p of nyFmt.formatToParts(new Date(t))) o[p.type] = p.value;
+  const day = `${o.year}-${o.month}-${o.day}`, mins = (+o.hour % 24) * 60 + +o.minute, wd = o.weekday, sym = String(coin).split(':').pop();
+  if (NYSE_HOLIDAYS.has(day)) return false;
+  if (COMMOD.has(sym)) return wd === 'Sat' ? false : wd === 'Sun' ? mins >= 1080 : wd === 'Fri' ? mins < 1020 : (mins < 1020 || mins >= 1080);
+  if (wd === 'Sat' || wd === 'Sun') return false;
+  return mins >= 570 && mins < (NYSE_EARLY.has(day) ? 780 : 960);
+}
 function tkProblems(c) {
   const bad = [], warn = [], g = settings.g, gs = guardState(), eq = equity();
   if (!c || c.err) return { bad: [c ? c.err : 'No live price yet'], warn };
@@ -1839,6 +2150,7 @@ function tkProblems(c) {
   if (c.valid && !c.liqOk) bad.push('Liquidation comes before your stop — lower the leverage.');
   if (c.margin > available() + 1e-9) bad.push(`Margin $${c.margin.toFixed(2)} is more than your available $${available().toFixed(2)}.`);
   if (c.notional < 10) bad.push('Minimum order is $10.');
+  if (KIND(ui.coin) === 'tradfi' && !tradfiOpen(ui.coin, Date.now())) warn.push('The real market behind this is closed (weekend, holiday or outside US hours). Prices here move on thin trading; the Brain does not trade these now.');
   if (gs.cdUntil) bad.push(`Cooldown: ${gs.streak} losses in a row — new trades blocked until ${new Date(gs.cdUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
   if (gs.dayHit) bad.push(`Daily loss limit hit (−${g.dayPct}% today). Stop for today.`);
   if (c.riskUsd > eq * g.maxRiskPct / 100) bad.push(`Risk $${c.riskUsd.toFixed(2)} is over your max ${g.maxRiskPct}% per trade ($${(eq * g.maxRiskPct / 100).toFixed(2)}).`);
@@ -1902,7 +2214,7 @@ function tkSubmit() {
   if (pr.bad.length && !confirm('Guard says:\n\n• ' + pr.bad.join('\n• ') + '\n\nOverride and place anyway? (It will be marked as a rule break.)')) return;
   const reason = $('tkReason').value.trim();
   if (settings.g.reason && !reason) { toast('Write one line on why — guard requires a reason'); $('tkReason').focus(); return; }
-  const s = st.setup, f = fees(), id = Date.now();
+  const s = st.setup, f = fees(), id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
   const base = { id, v3: true, coin: ui.coin, kind: KIND(ui.coin), tf: ui.tf, dir: tk.dir, stop: c.stop, initStop: c.stop, tpMode: tk.tpMode, tp: tk.tpMode === 'single' ? tk.tp : null,
     lev: c.lev, maxLev: maxLev(), coins: c.coins, riskUsd: c.riskUsd, feeIn: f.tin, feeOut: f.tout, feeMk: f.mk, prec: prec(), conf: tk.conf, reason, broke: pr.bad.length ? pr.bad : null,
     src: tk.sig ? 'bot' : (s && s.dir === tk.dir ? 'tool' : 'own'), setup: tk.sig ? tk.sig.setup : (s && s.dir === tk.dir ? s.name : 'Own call'), grade: tk.sig ? tk.sig.grade : (s && s.dir === tk.dir ? s.grade : null),
@@ -1951,7 +2263,7 @@ function posTick() {
     } else if (t.tpMode === 'single' && t.tp && (d === 1 ? px >= t.tp : px <= t.tp)) { closePart(t, t.left, t.tp, 'TP', true); ch = true; }
   }
   const h = Math.floor(Date.now() / 36e5);
-  if (h !== lastFundHour) { lastFundHour = h; for (const t of trades.filter(isPos)) { const c = st.ctxs[t.coin], fnd = t.coin === ui.coin && st.funding != null ? st.funding : c ? +c.funding : 0; t.funding = (t.funding || 0) - t.dir * t.notional * t.left * fnd; } ch = true; }
+  if (h !== lastFundHour) { lastFundHour = h; for (const t of trades.filter(isPos)) { if (t.fundHour === h) continue; t.fundHour = h; const c = st.ctxs[t.coin], fnd = t.coin === ui.coin && st.funding != null ? st.funding : c ? +c.funding : 0; t.funding = (t.funding || 0) - t.dir * t.notional * t.left * fnd; } ch = true; }
   if (ch) { persistTrades(); st.levelsSig = null; renderLevels(); updateBadges(); if (st.sheet === 'positions') renderPositions(); if (st.sheet === 'trade') renderTicket(); }
   else if (st.sheet === 'positions') throttledPositions();
 }
@@ -2043,6 +2355,12 @@ function renderPositions() {
     body.innerHTML = list.map(o => `<div class="pos"><div class="hd"><span class="tag ${o.dir === 1 ? 'l' : 's'}">LIMIT ${o.dir === 1 ? 'BUY' : 'SELL'}</span><b>${esc(o.coin)}</b><span class="spacer"></span><span class="small">${ago(o.created)} ago</span></div>
       <div class="small">$${o.notional.toFixed(0)} at ${fpc(o.limit, o.coin)} · stop ${fpc(o.initStop, o.coin)} · ${o.lev}× · now ${fpc(mid(o.coin), o.coin)}</div>
       <div class="acts2"><button onclick="UI.goCoin('${esc(o.coin)}')">Show</button><button onclick="UI.cancelOrder(${o.id})" style="color:var(--down)">Cancel</button></div></div>`).join('') || '<div class="empty">No open orders.</div>';
+  } else if (pTab === 'act') {
+    const seen = new Set(), list = Sync.activity.slice().reverse().filter(a => { if (!a.key) return true; if (seen.has(a.key)) return false; seen.add(a.key); return true; }).slice(0, 120);
+    const when = (t) => { const d = new Date(t), td = new Date(); return (d.toDateString() === td.toDateString() ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+    body.innerHTML = `<div class="small" style="display:flex;align-items:center;gap:6px"><span class="dot ${Sync.state === 'live' ? 'live' : Sync.state === 'error' ? 'bad' : 'warn'}"></span>${esc(Sync.statusText())}</div>` +
+      (list.map(a => `<div class="act-row"><span class="act-who ${a.dev === settings.devId ? 'me' : a.by === 'Brain' ? 'bot' : 'them'}">${esc(a.dev === settings.devId ? 'You' : a.by)}</span><span class="act-txt">${esc(a.text)}</span><span class="small num">${when(a.t)}</span></div>`).join('')
+      || `<div class="empty">${Sync.ok() ? 'No activity yet. Trades and changes from both phones will show here.' : 'Turn on live sync in ⚙️ Settings to see each other\'s trades here.'}</div>`);
   } else if (pTab === 'hist') {
     const list = closedList().filter(t => t.v3 || t.exit != null).sort((a, b) => (b.closeTime || b.exitTime || b.id) - (a.closeTime || a.exitTime || a.id)).slice(0, 150);
     body.innerHTML = list.map(t => `<div class="pos"><div class="hd"><span class="tag ${t.dir === 1 ? 'l' : 's'}">${t.dir === 1 ? 'LONG' : 'SHORT'}</span><b>${esc(t.coin)}</b><span class="small">${esc(TF_LABEL[t.tf] || '')} · ${esc(t.setup || '')}${t.grade ? ' ' + t.grade : ''}</span><span class="spacer"></span><b class="num ${cls(t.pnl)}">${money(t.pnl, t.r)}</b></div>
@@ -2092,6 +2410,16 @@ async function srv(p, opts = {}) {
   const r = await fetch(settings.srv.replace(/\/$/, '') + p, { ...opts, headers: { 'x-key': settings.key, 'content-type': 'application/json', ...(opts.headers || {}) } });
   if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
 }
+async function refreshBrainChip() {
+  const el = $('brainChip'); if (!el || !settings.srv) { if (el) el.hidden = true; return; }
+  try {
+    const d = await srv('/api/summary'), b = (d.accounts || []).find(a => a.id === 'brain'); if (!b) return;
+    $('brainEq').textContent = '$' + Math.round(b.equity); const r = $('brainRet'); r.textContent = (b.retPct >= 0 ? '+' : '') + b.retPct.toFixed(1) + '%'; r.className = 'num ' + (b.retPct >= 0 ? 'up' : 'down');
+    el.title = `Brain paper account: $${b.equity.toFixed(2)} (${b.trades} trades, today ${b.todayPnl >= 0 ? '+' : ''}$${(b.todayPnl || 0).toFixed(2)})${b.gate ? ' · real-money check: ' + (b.gate.pass ? 'passed' : 'not yet') : ''}`;
+    el.hidden = false;
+  } catch (e) { }
+}
+setInterval(refreshBrainChip, 120000);
 const noSrv = () => `<div class="empty"><b>Connect your server</b><br>Signals, the Edge lab and the learning bot run in the cloud (GitHub, free).<br>Open ⚙️ Settings → paste your data address (see the setup guide).</div>`;
 let sgFilter = 'proven', sgCache = [];
 async function renderSignals() {
@@ -2240,15 +2568,36 @@ function drawReplay() {
 function openSheet(name) {
   const sh = $('sheet');
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + name));
-  $('sheetTitle').textContent = { radar: 'Radar', trade: `Order · ${ui.coin}`, positions: 'Positions & history', signals: 'Bot signals', lab: 'Edge lab' }[name] || '';
-  sh.classList.add('open'); sh.classList.toggle('tall', name !== 'radar' && name !== 'trade');
+  $('sheetTitle').textContent = { radar: 'Signals', trade: `Order · ${ui.coin}`, positions: 'Positions & history', signals: 'Signals', lab: 'Edge lab' }[name] || '';
+  sh.classList.add('open'); sh.classList.toggle('tall', name !== 'radar' && name !== 'trade' && name !== 'signals'); sh.classList.toggle('half', name === 'trade');
+}
+function readSync() {
+  settings.fbUrl = $('sFb').value.trim().replace(/\/$/, ''); if (settings.fbUrl && !/^https?:\/\//.test(settings.fbUrl)) settings.fbUrl = 'https://' + settings.fbUrl;
+  localStorage.setItem('pump_fb_url', settings.fbUrl);
+  settings.room = $('sRoom').value.trim(); settings.userName = $('sName').value.trim();
 }
 Object.assign(UI, {
+  navSignals() { UI.nav(st.sigSub || 'radar'); },
+  showActivity() { pTab = 'act'; UI.nav('positions'); },
+  saveSync() {
+    readSync(); save(LS.set, settings);
+    if (settings.fbUrl && !settings.userName) { toast('Add your name first — your friend sees it next to your actions'); $('sName').focus(); return; }
+    Sync.connect(); toast(Sync.ok() ? 'Connecting…' : Sync.statusText());
+  },
+  genRoom() { const a = new Uint8Array(12); crypto.getRandomValues(a); $('sRoom').value = Array.from(a, b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); toast('New room code — tap Copy and send it to your friend'); },
+  async copyRoom() { const v = $('sRoom').value.trim(); if (!v) { toast('No room code yet — tap New'); return; } try { await navigator.clipboard.writeText(v); toast('Room code copied'); } catch (e) { $('sRoom').select(); toast('Select and copy the code'); } },
+  undoDelete() {
+    const g = st.lastGone; if (!g) return; st.lastGone = null;
+    const arr = drawings[g.coin] || (drawings[g.coin] = []);
+    g.items.forEach(d => { if (!arr.some(x => x.did === d.did)) arr.push({ ...d, _u: Date.now() }); });
+    Sync.flushDrawings(); if (g.coin === ui.coin) { restoreDrawings(); st.restoredFor = ui.coin; } toast('Restored');
+  },
   nav(name) {
     const desktop = matchMedia('(min-width:900px) and (min-height:541px)').matches;
     if (name === 'chart' && desktop) name = 'radar';
     st.sheet = name;
-    document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === name));
+    if (name === 'radar' || name === 'signals') { st.sigSub = name; document.querySelectorAll('.subnav button').forEach(b => b.classList.toggle('on', b.dataset.v === name)); }
+    document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (name === 'radar' ? 'signals' : name)));
     if (name === 'chart') $('sheet').classList.remove('open'); else openSheet(name);
     if (name === 'radar') renderRadar();
     if (name === 'trade') renderTicket();
@@ -2292,7 +2641,8 @@ Object.assign(UI, {
   openSettings() {
     $('sBal').value = settings.balance; $('sUnits').value = settings.units; $('sFeeIn').value = settings.feeIn; $('sFeeMk').value = settings.feeMaker; $('sSlip').value = settings.slip; $('sAtr').value = settings.atrMult; $('sGrade').value = settings.minGrade;
     $('sSound').checked = settings.sound; $('sVib').checked = settings.vib; $('sNotif').checked = settings.notif; $('sWake').checked = settings.wake; $('sSig').checked = settings.sigAlerts;
-    $('sFb').value = settings.fbUrl; $('sUi').value = settings.uiScale || 'auto'; $('sSrv').value = settings.srv; $('sKey').value = settings.key;
+    $('sFb').value = settings.fbUrl; $('sName').value = settings.userName || ''; $('sRoom').value = settings.room || ''; Sync.setStatus(Sync.state);
+    $('sUi').value = settings.uiScale || 'auto'; $('sSrv').value = settings.srv; $('sKey').value = settings.key;
     const g = settings.g; $('gCdN').value = g.cdN; $('gCdMin').value = g.cdMin; $('gDay').value = g.dayPct; $('gRisk').value = g.maxRiskPct; $('gOpen').value = g.maxOpen; $('gReason').checked = g.reason; $('gHtf').checked = g.warnHtf;
     $('settingsModal').classList.add('on'); $('backdrop').classList.add('on');
   },
@@ -2303,12 +2653,13 @@ Object.assign(UI, {
     settings.sound = $('sSound').checked; settings.vib = $('sVib').checked; settings.wake = $('sWake').checked; settings.sigAlerts = $('sSig').checked;
     const wantNotif = $('sNotif').checked;
     if (wantNotif && 'Notification' in window && Notification.permission !== 'granted') { try { const p = await Notification.requestPermission(); settings.notif = p === 'granted'; } catch (e) { settings.notif = false; } } else settings.notif = wantNotif && 'Notification' in window;
-    settings.fbUrl = $('sFb').value.trim().replace(/\/$/, ''); localStorage.setItem('pump_fb_url', settings.fbUrl);
+    const syncKey = settings.fbUrl + '|' + settings.room + '|' + settings.userName; readSync();
     settings.srv = $('sSrv').value.trim().replace(/\/$/, ''); if (settings.srv && !/^https?:\/\//.test(settings.srv)) settings.srv = 'https://' + settings.srv; settings.key = $('sKey').value.trim();
     settings.g = { cdN: Math.max(1, Math.round(n('gCdN', 3))), cdMin: n('gCdMin', 60), dayPct: n('gDay', 6), maxRiskPct: n('gRisk', 5), maxOpen: Math.max(1, Math.round(n('gOpen', 5))), reason: $('gReason').checked, warnHtf: $('gHtf').checked };
     settings.uiScale = $('sUi').value; applyScale(); st.levelsSig = null;
-    save(LS.set, settings); $('sndBtn').textContent = settings.sound ? '🔔' : '🔕';
+    save(LS.set, settings); setSndIcon();
     applyWake(); st.sigCacheKey = ''; applyIndicators(); renderPlan(); analyze(); UI.closeModals(); toast('Settings saved');
+    if (syncKey !== settings.fbUrl + '|' + settings.room + '|' + settings.userName) Sync.connect();
     if (settings.srv) srv('/api/summary').then(() => toast('Server connected ✓'), (e) => toast('Server not reachable: ' + e.message));
   },
   async testSrv() { settings.srv = $('sSrv').value.trim().replace(/\/$/, ''); if (settings.srv && !/^https?:\/\//.test(settings.srv)) settings.srv = 'https://' + settings.srv; settings.key = $('sKey').value.trim(); try { const d = await srv('/api/summary'); toast(`Connected ✓ · ${d.markets} markets`); } catch (e) { toast('Not reachable: ' + e.message); } },
@@ -2348,7 +2699,7 @@ function renderJournal() { updateBadges(); if (st.sheet === 'positions') renderP
 
 // ---------- boot ----------
 async function boot() {
-  $('sndBtn').textContent = settings.sound ? '🔔' : '🔕';
+  setSndIcon();
   document.querySelectorAll('#tfRow .chip[data-tf]').forEach(b => b.classList.toggle('on', b.dataset.tf === ui.tf));
   initChart();
   Feed.sub({ type: 'allMids' });
@@ -2357,7 +2708,7 @@ async function boot() {
   await loadMeta();
   setCoin(ui.coin, true);
   applyWake();
-  if (settings.fbUrl) pullFirebase();
+  Sync.connect(); refreshBrainChip();
   renderJournal(); pollEvents();
   if (matchMedia('(min-width:900px) and (min-height:541px)').matches) UI.nav('radar');
 }
