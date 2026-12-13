@@ -32,6 +32,8 @@ jobs:
           OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FIREBASE_URL: ${{ secrets.FIREBASE_URL }}
+          FIREBASE_ROOM: ${{ secrets.FIREBASE_ROOM }}
         run: node perps-brain.js --once
       - name: Save data
         run: |
