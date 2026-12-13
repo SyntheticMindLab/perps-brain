@@ -224,6 +224,11 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
 .score .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0}.score .badge{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
 .badge.ok{background:#26a69a33;color:#5fe0a8}.badge.no{background:#ef535033;color:#ff8a80}
 /* ===== v4: one icon set, two-phone sync, compact states ===== */
+.ai{font-size:12px;border-radius:8px;padding:6px 8px;background:var(--panel);border:1px solid var(--line);line-height:1.4}
+.ai-v{font-weight:900;font-size:11px;margin-right:4px}
+.ai-take{border-color:rgba(38,166,154,.5)}.ai-take .ai-v{color:var(--up)}
+.ai-skip{border-color:rgba(239,83,80,.4)}.ai-skip .ai-v{color:var(--down)}
+.ai-wait .ai-v{color:var(--amber)}
 .nav button .i svg,.icon-btn svg,.tool svg,.brain-chip svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
 .nav button .i{height:22px;display:grid;place-items:center}
 .tool svg{width:18px;height:18px;flex-shrink:0}
@@ -391,7 +396,7 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
       <!-- SIGNALS (from your server) -->
       <div class="pane" id="pane-signals">
         <div class="tabs subnav"><button data-v="radar" onclick="UI.nav('radar')">This chart (Radar)</button><button data-v="signals" onclick="UI.nav('signals')">Bot signals</button></div>
-        <div class="chips" id="sgFilter"><button data-v="proven">Proven edge only</button><button data-v="all">All signals</button><button data-v="crypto">Crypto</button><button data-v="tradfi">Stocks &amp; more</button></div>
+        <div class="chips" id="sgFilter"><button data-v="proven">Proven edge only</button><button data-v="all">All signals</button><button data-v="crypto">Crypto</button><button data-v="tradfi">Stocks &amp; more</button><button data-v="aitake">AI says take</button></div>
         <div id="sgBody" style="display:flex;flex-direction:column;gap:8px"></div>
       </div>
 
@@ -2427,14 +2432,16 @@ async function renderSignals() {
   const body = $('sgBody');
   if (!settings.srv) { body.innerHTML = noSrv(); return; }
   try {
-    const q = sgFilter === 'proven' ? 'filter=proven' : sgFilter === 'all' ? '' : 'kind=' + sgFilter;
+    const q = sgFilter === 'proven' ? 'filter=proven' : (sgFilter === 'all' || sgFilter === 'aitake') ? '' : 'kind=' + sgFilter;
     sgCache = await srv('/api/signals?limit=60&' + q);
-    body.innerHTML = sgCache.map(s => {
+    const shown = sgFilter === 'aitake' ? sgCache.filter(s => s.ai && s.ai.v === 'take') : sgCache;
+    body.innerHTML = shown.map(s => {
       const L = s.dir === 1, b = s.brain || {}, inPump = !!st.meta[s.coin];
       return `<div class="pos" style="border-color:${s.proven ? 'rgba(38,166,154,.6)' : 'var(--line)'}">
         <div class="hd"><span class="tag ${L ? 'l' : 's'}">${L ? 'LONG' : 'SHORT'}</span><b>${esc(s.coin)}</b><span class="small">${esc(TF_LABEL[s.tf])} · ${esc(s.setup)} · ${esc(s.grade)}</span><span class="spacer"></span><span class="tag n">score ${s.score}</span></div>
         <div class="g3"><div><span>Entry</span><b class="num">${fpc(s.entry || s.ref, s.coin)}</b></div><div><span>Stop</span><b class="num down">${fpc(s.stop, s.coin)}</b></div><div><span>TP1 · TP2</span><b class="num up">${s.tp1 ? fpc(s.tp1, s.coin) + ' · ' + fpc(s.tp2, s.coin) : '--'}</b></div></div>${s.status === 'pending' ? '<div class="small amber">Just fired — entry fills at the next candle open.</div>' : ''}
         <div class="verd">${esc(s.style)} · confidence <b>${esc(s.tier)}</b> · setup record <b class="st-${s.combo.status}">${s.combo.status}</b> (${s.combo.n} trades, ${s.combo.mean >= 0 ? '+' : ''}${s.combo.mean}R avg)<br>${(s.why || []).map(esc).join(' · ')}</div>
+        ${s.ai ? `<div class="ai ai-${esc(s.ai.v)}"><span class="ai-v">AI · ${esc(s.ai.v.toUpperCase())} <span class="num">${s.ai.c}%</span></span> ${esc(s.ai.why)}${s.ai.risks && s.ai.risks.length ? `<div class="small">Risks: ${s.ai.risks.map(esc).join(' · ')}</div>` : ''}</div>` : ''}
         <div class="small">${ago(s.t)} ago${s.movedR != null ? ` · price moved ${s.movedR >= 0 ? '+' : ''}${s.movedR.toFixed(2)}× risk since` : ''}${b.pos ? ` · bot took it: $${b.risk} risk at ${b.lev}×` : b.skip ? ` · bot skipped: ${esc(b.skip)}` : ''}${s.result ? ` · result ${s.result.std >= 0 ? '+' : ''}${s.result.std}R` : s.status === 'void' ? ' · void' : ''}</div>
         <div class="acts2"><button onclick="UI.copySig('${s.id}')" ${inPump ? '' : 'disabled'}>Copy to ticket</button><button onclick="UI.pumpSig('${s.id}')">Pump.fun ↗</button></div></div>`;
     }).join('') || `<div class="empty">${sgFilter === 'proven' ? 'No proven-edge signals yet. A setup needs 30+ paper trades with profit after fees before it shows here. Try “All signals”.' : 'No signals yet — the server is still loading history.'}</div>`;
@@ -2500,7 +2507,13 @@ async function renderLab() {
         ${wbars(d.champ, 'What the Brain weighs most (+ helps, − hurts)')}${wbars(d.chal, 'Challenger is testing these weights')}`;
     } else {
       const d = await srv('/api/learning');
-      body.innerHTML = `<div class="card"><h4>AI coach (weekly, via OpenRouter)</h4><div class="small">${d.aiEnabled ? 'Runs after every weekly learning pass.' : 'Add your OpenRouter key on the server (installer asks for it) to turn this on.'}</div>${d.aiEnabled ? '<button class="btn ghost" style="margin-top:8px" onclick="UI.reviewNow()">Ask the coach now</button>' : ''}</div>` +
+      const A = d.aiSignals || {}, st2 = A.stats || {}, row = (k, label) => { const x = st2[k]; return `<div class="row"><span>${label}</span><span class="num">${x ? `${x.n} trades · ${x.win != null ? Math.round(x.win * 100) + '% won' : '--'} · <b class="${cls(x.avgR)}">${x.avgR >= 0 ? '+' : ''}${x.avgR}R</b>` : '<span class="muted">no finished trades yet</span>'}</span></div>`; };
+      const aiCard = `<div class="card"><h4><span>AI second opinion on every signal</span><span class="badge ${A.enabled ? 'ok' : 'no'}">${A.enabled ? 'ON' : 'OFF'}</span></h4>
+        ${A.enabled ? `<div class="small">${esc(A.model || '')} · today ${A.today ? A.today.n : 0}/${A.dailyMax} reviewed${A.today && A.today.cost ? ` · $${A.today.cost.toFixed(2)}` : ''}${A.today && A.today.fail ? ` · ${A.today.fail} failed` : ''}. Advice only — it never changes the bot's trades.</div>` : `<div class="small">Add <b>OPENROUTER_KEY</b> in GitHub → Settings → Secrets → Actions to turn this on.</div>`}
+        <div class="hr"></div><div class="small" style="margin-bottom:4px">Does the AI add edge? Same signals, split by what the AI said (finished paper trades, after fees):</div>
+        ${row('take_hi', 'AI: take, 70%+ sure')}${row('take', 'AI: take')}${row('wait', 'AI: wait')}${row('skip', 'AI: skip')}${row('none', 'No AI verdict')}
+        <div class="small" style="margin-top:4px">Trust it only when “take” beats “skip” by a clear margin over a few hundred trades each.</div></div>`;
+      body.innerHTML = aiCard + `<div class="card"><h4>AI coach (weekly, via OpenRouter)</h4><div class="small">${d.aiEnabled ? 'Writes a short note every Sunday after the weekly learning pass.' : 'Add <b>OPENROUTER_KEY</b> in GitHub → Settings → Secrets → Actions to turn this on.'}</div></div>` +
         (d.reviews.map(r => `<div class="card"><h4><span>${new Date(r.t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="small">${esc(r.model)}</span></h4><div style="white-space:pre-wrap;font-size:12.5px;line-height:1.45">${esc(r.text)}</div></div>`).join('') || '<div class="empty">No coach notes yet.</div>');
     }
   } catch (e) { body.innerHTML = `<div class="bad-box">Can't reach your server (${esc(e.message)}).</div>`; }

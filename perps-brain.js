@@ -355,6 +355,8 @@ const DEFAULTS = {
   venues: ['pump', 'binance'], binanceMax: 40, binFeeTaker: 0.05, binFeeMaker: 0.02,   // Binance USDT-M futures, regular tier (BNB discount makes it lower)
   dexes: ['core', 'xyz'], maxMarkets: 400, bars: 300,
   openrouterKey: '', openrouterModel: 'openrouter/auto',
+  // AI second opinion on every signal (advice only — never changes a trade). Cheap, fast model; daily cap keeps the bill bounded.
+  aiSignals: true, aiSignalModel: 'deepseek/deepseek-v4-flash', aiDailyMax: 6000, aiMaxPerRun: 150, aiConcurrency: 6,
   telegramToken: '', telegramChatId: '',
   brain: { maxOpen: 12, dailyLossPct: 6, cooldownLosses: 3, cooldownMin: 60, sameSideRiskPct: 8, minScore: 40, ddBreakPct: 15, maxSameSide: 5 },
   aggressive: { maxRiskPct: 20 },
@@ -746,7 +748,10 @@ function ensureAccounts() {
 // ---------- combo / regime stats (methods 2, 3, 4) ----------
 const COMBO = new Map(), REG = new Map();
 const comboKey = (s) => `${s.setup}|${s.tf}|${s.kind}`;
+const AISTAT = {};   // verdict → { n, sum, w } over finished research trades
 function addRecordStats(r) {
+  if (r.ai && r.ai.v) for (const key of [r.ai.v, r.ai.v + (r.ai.c >= 70 ? '_hi' : '_lo')]) { const a = AISTAT[key] || (AISTAT[key] = { n: 0, sum: 0, w: 0 }); a.n++; a.sum += r.res.std; if (r.res.std > 0) a.w++; }
+  else { const a = AISTAT.none || (AISTAT.none = { n: 0, sum: 0, w: 0 }); a.n++; a.sum += r.res.std; if (r.res.std > 0) a.w++; }
   const k = `${r.setup}|${r.tf}|${r.kind}`;
   let c = COMBO.get(k); if (!c) COMBO.set(k, c = { key: k, setup: r.setup, tf: r.tf, kind: r.kind, n: 0, sum: 0, sum2: 0, w: 0, recent: [], v: {} });
   const x = r.res.std; c.n++; c.sum += x; c.sum2 += x * x; if (x > 0) c.w++; c.recent.push(x); if (c.recent.length > 50) c.recent.shift();
@@ -1004,6 +1009,7 @@ function onTrackersDone(res) {
   const r = { id: s.id, t: s.t, coin: s.coin, venue: s.venue || 'pump', kind: s.kind, tf: s.tf, style: s.style, setup: s.setup, grade: s.grade, dir: s.dir, htf: s.htf, reg: s.reg, x: s.x, score: s.score,
     res: out, mfe: +std.maxFav.toFixed(2), mae: +std.minFav.toFixed(2), closeT: Math.max(...res.trackers.map(x => x.exitT || 0)) };
   r.feeR = +(2 * fees(s.coin).taker * s.entry / s.R).toFixed(3);
+  const av = (ST.aiv && ST.aiv[s.id]) || (SIGS.find(x => x.id === s.id) || {}).ai; if (av && av.v) r.ai = { v: av.v, c: av.c }; if (ST.aiv) delete ST.aiv[s.id];
   const fs0 = feeStats[s.style] || (feeStats[s.style] = { n: 0, sum: 0 }); fs0.n++; fs0.sum += r.feeR;
   const line = JSON.stringify(r) + '\n', day = new Date(r.t).toISOString().slice(0, 10);
   fs.appendFileSync(path.join(REC_DIR, `rec-${day}.jsonl`), line);                       // every record (edge stats)
@@ -1081,7 +1087,7 @@ async function eachRecord(prefix, days, fn) {
 }
 async function readRecords(days) { const out = []; await eachRecord('learn', days, r => out.push(r)); return out.sort((a, b) => a.t - b.t); }
 async function rebuildStats() {
-  COMBO.clear(); REG.clear(); let n = 0;
+  COMBO.clear(); REG.clear(); for (const k in AISTAT) delete AISTAT[k]; let n = 0;
   await eachRecord('rec', 60, r => { n++; addRecordStats(r); if (r.feeR != null) { const f = feeStats[r.style] || (feeStats[r.style] = { n: 0, sum: 0 }); f.n++; f.sum += r.feeR; } });
   researchCount = n; log(`Edge stats rebuilt from ${n} research records`);
   // housekeeping: drop record files older than 90 days and replays older than 60
@@ -1264,7 +1270,9 @@ const feeStats = {};
 function learningJson() {
   const wl = (W) => W ? FEATS.map(f => ({ key: f, label: FEAT_LABEL[f], w: W[f] || 0 })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)) : null;
   return { lastRun: learn.lastRun, changes: learn.changes.slice(0, 80), rules: learn.rules, champ: wl(learn.weights.champ), chal: wl(learn.weights.chal), chalBirth: learn.chalBirth,
-    exitChoice: learn.exitChoice, reviews: learn.reviews.slice(0, 10), aiEnabled: !!cfg.openrouterKey, minRecords: 300, research: researchCount };
+    exitChoice: learn.exitChoice, reviews: learn.reviews.slice(0, 10), aiEnabled: !!cfg.openrouterKey, minRecords: 300, research: researchCount,
+    aiSignals: { enabled: !!(cfg.openrouterKey && cfg.aiSignals), model: cfg.aiSignalModel, today: ST.aiDay || null, dailyMax: cfg.aiDailyMax,
+      stats: Object.fromEntries(Object.entries(AISTAT).map(([k, a]) => [k, { n: a.n, win: a.n ? +(a.w / a.n).toFixed(3) : null, avgR: a.n ? +(a.sum / a.n).toFixed(3) : null }])) } };
 }
 function summaryJson(pts) { return Object.assign({ version: VERSION, time: now(), feed: wsUp ? 'live' : (MOCK ? 'mock' : 'down'), markets: M.size, ready: [...M.values()].filter(m => m.ready).length, tradfi: [...M.values()].filter(m => m.kind === 'tradfi').length,
         counters, research: researchCount, openResearch: ST.trackers.length, lastLearn: learn.lastRun, accounts: Object.values(ST.accounts).map(a => acctSummary(a, pts)) }, { venues: venueStatus }); }
@@ -1413,6 +1421,7 @@ async function main() {
   tick();
   setInterval(saveState, 2 * MIN);
   if (fbBase()) setInterval(() => checkManualTrades().catch(e => log('manual trades error', e.message)), MIN);
+  let aiBusy = false; setInterval(() => { if (aiBusy) return; aiBusy = true; aiReviewSignals(50000).catch(e => log('AI review error', e.message)).finally(() => { aiBusy = false; }); }, MIN);
   setInterval(() => pollBinance1m().catch(() => {}), MIN);
   setInterval(saveCache, 10 * MIN);
   setInterval(() => { const before = new Set(M.keys()); discoverAll().then(() => { for (const coin of M.keys()) if (!before.has(coin) && wsUp && M.get(coin).venue !== 'binance') ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin, interval: '1m' } })); }).catch(() => {}); }, 15 * MIN);
@@ -1429,6 +1438,70 @@ async function main() {
 }
 
 // =================== ONE-SHOT MODE (GitHub Actions): wake up, catch up on missed candles, trade, save, exit ===================
+// =================== AI SECOND OPINION ON EVERY SIGNAL (OpenRouter) ===================
+// Advice only: the verdict is shown in the app and saved with the finished research trade, so the Lab can show
+// whether "AI says take" actually beats "AI says skip". It never blocks, sizes or changes a paper trade.
+function aiFacts(s) {
+  const m = M.get(s.coin), ms = IV_MS[s.tf], all = m ? barsOf(m, s.tf).filter(b => b.timestamp + ms <= s.t) : [];
+  const bars = all.slice(-220), S = bars.length > 60 ? Engine.series(bars) : null, i = bars.length - 1, p = (v) => v == null || !isFinite(v) ? null : +px(v);
+  const entry = s.entry || s.ref, R = Math.abs(entry - s.stop);
+  return {
+    market: String(s.coin).replace('xyz:', '') + (s.kind === 'tradfi' ? ' (stock/commodity perp)' : ' (crypto perp)'), venue: s.venue === 'binance' ? 'Binance Futures' : 'Pump.fun (Hyperliquid)',
+    timeframe: TF_LABEL[s.tf], style: s.style, side: s.dir === 1 ? 'LONG' : 'SHORT', setup: s.setup, grade: s.grade, counterTrend: !!s.counter,
+    entry: p(entry), stop: p(s.stop), tp1: p(s.tp1), tp2: p(s.tp2), stopDistancePct: +(R / entry * 100).toFixed(3), stopInATR: s.riskAtr ? +s.riskAtr.toFixed(2) : null,
+    feesAsShareOfRisk: +((2 * fees(s.coin).taker * entry) / R).toFixed(3),
+    trend: { chart: s.ltf, higherTF: s.htf, secondHigherTF: s.htf2, btc1h: s.kind === 'crypto' && s.coin !== 'BTC' ? trendOf(M.get('BTC'), '1h', s.t) : null },
+    indicators: S ? { ema20: p(S.ema20[i]), ema50: p(S.ema50[i]), ema200: p(S.ema200[i]), rsi14: S.rsi[i] != null ? +S.rsi[i].toFixed(1) : null, atr14: p(S.atr[i]) } : null,
+    regime: s.reg, fundingHourly: m && m.funding != null ? m.funding : null, realMarketClosed: marketClosed(s.kind, s.coin, s.t),
+    checklist: s.checks, botScore: s.score, botReasons: s.why, setupTrackRecord: s.combo,
+    last24Candles_OHLC: bars.slice(-24).map(b => [p(b.open), p(b.high), p(b.low), p(b.close)]),
+  };
+}
+async function aiOpinion(s) {
+  const facts = aiFacts(s);
+  const messages = [
+    { role: 'system', content: 'You review one paper-trade setup from a rule-based perps bot. Be a strict, experienced trader: most setups should be skipped. Judge only from the facts given; do not invent news. Reply with JSON only: {"verdict":"take"|"skip"|"wait","confidence":0-100,"reason":"max 30 words, plain English","risks":["max 3 short risks"]}. "wait" = valid idea but entry/timing is poor.' },
+    { role: 'user', content: JSON.stringify(facts) },
+  ];
+  const body = { model: cfg.aiSignalModel, messages, max_tokens: 400, temperature: 0.2, reasoning: { enabled: false }, response_format: { type: 'json_object' } };
+  const call = async (b) => {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal: ctl.signal, headers: { authorization: `Bearer ${cfg.openrouterKey}`, 'content-type': 'application/json', 'x-title': 'Perps Shadow' }, body: JSON.stringify(b) });
+      const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j };
+    } finally { clearTimeout(to); }
+  };
+  let res = await call(body);
+  if (!res.ok && res.status === 400) { const b2 = { ...body }; delete b2.reasoning; delete b2.response_format; res = await call(b2); }   // model without those options
+  if (!res.ok) { const e = new Error(`OpenRouter ${res.status}: ${(res.j.error && res.j.error.message) || ''}`.slice(0, 160)); e.status = res.status; throw e; }
+  const txt = (res.j.choices && res.j.choices[0] && res.j.choices[0].message && res.j.choices[0].message.content) || '';
+  const m = txt.match(/\{[\s\S]*\}/); if (!m) throw new Error('no JSON in reply');
+  const o = JSON.parse(m[0]), v = String(o.verdict || '').toLowerCase();
+  if (!['take', 'skip', 'wait'].includes(v)) throw new Error('bad verdict ' + v);
+  return { v, c: clamp(Math.round(+o.confidence || 0), 0, 100), why: String(o.reason || '').slice(0, 240), risks: (Array.isArray(o.risks) ? o.risks : []).slice(0, 3).map(x => String(x).slice(0, 60)),
+    model: res.j.model || cfg.aiSignalModel, t: now(), cost: res.j.usage && res.j.usage.cost != null ? +res.j.usage.cost : null };
+}
+async function aiReviewSignals(budgetMs = 150000) {
+  if (!cfg.openrouterKey || !cfg.aiSignals || MOCK) return;
+  const day = istDay(now()); if (!ST.aiDay || ST.aiDay.day !== day) ST.aiDay = { day, n: 0, fail: 0, cost: 0 };
+  ST.aiv = ST.aiv || {};
+  for (const [id, a] of Object.entries(ST.aiv)) if (now() - (a.t || 0) > 14 * DAY) delete ST.aiv[id];
+  const left = Math.max(0, cfg.aiDailyMax - ST.aiDay.n);
+  if (!left) { if (!ST.aiDay.capped) { ST.aiDay.capped = true; log(`AI: daily cap of ${cfg.aiDailyMax} reached — resumes tomorrow (IST)`); } return; }
+  const todo = SIGS.filter(s => !s.ai && (s.aiTries || 0) < 2 && now() - s.t < 45 * MIN).sort((a, b) => b.t - a.t).slice(0, Math.min(left, cfg.aiMaxPerRun));
+  if (!todo.length) return;
+  const T0 = Date.now(); let i = 0, ok = 0, fail = 0, stop = false;
+  const worker = async () => {
+    while (!stop && i < todo.length && Date.now() - T0 < budgetMs) {
+      const s = todo[i++];
+      try { s.ai = await aiOpinion(s); ST.aiv[s.id] = { v: s.ai.v, c: s.ai.c, t: s.t }; ST.aiDay.n++; ST.aiDay.cost += s.ai.cost || 0; ok++; }
+      catch (e) { s.aiTries = (s.aiTries || 0) + 1; ST.aiDay.fail++; fail++; if (e.status === 401 || e.status === 402) { stop = true; log('AI:', e.message, '— check the OpenRouter key / credits'); } }
+    }
+  };
+  await Promise.all(Array.from({ length: cfg.aiConcurrency }, worker));
+  log(`AI: ${ok} signals reviewed, ${fail} failed · today ${ST.aiDay.n}/${cfg.aiDailyMax}${ST.aiDay.cost ? ` · $${ST.aiDay.cost.toFixed(3)} today` : ''}`);
+}
+
 // =================== SHARED MANUAL TRADES (the app's Firebase room) ===================
 // The phones close stops/targets live while the app is open. This closes them when both phones are closed:
 // each run reads the room's open trades, replays the 1m candles since the last check, and writes any fill/close back —
@@ -1543,6 +1616,7 @@ async function runOnce() {
   log(`Candles: ${fast} caught up, ${full} loaded fresh, ${left} left for the next run`);
   scanAll();
   try { await checkManualTrades(); } catch (e) { log('manual trades error', e.message); }
+  try { await aiReviewSignals(Math.min(150000, Math.max(20000, LIMIT + 4 * MIN - (Date.now() - T0)))); } catch (e) { log('AI review error', e.message); }
   const ist = new Date(now() + 330 * MIN), weekly = ist.getUTCDay() === 0 && ist.getUTCHours() >= 3 && now() - learn.lastRun > 2 * DAY, first = !learn.lastRun && researchCount >= 300;
   if (weekly || first) { try { await learnNow(weekly ? 'weekly' : 'first'); } catch (e) { log('learn error', e.message); } }
   if (ist.getUTCDay() === 0 && ist.getUTCHours() >= 9 && now() - (learn.lastWeekly || 0) > 6 * DAY) {
