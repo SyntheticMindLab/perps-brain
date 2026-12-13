@@ -1,0 +1,17 @@
+{
+  "name": "Perps Shadow",
+  "short_name": "Perps Shadow",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0e13",
+  "theme_color": "#0b0e13",
+  "description": "Paper-trade Pump.fun and Binance Futures perps: live charts, setup radar, risk-based plan, journal and a 24/7 learning Brain.",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
