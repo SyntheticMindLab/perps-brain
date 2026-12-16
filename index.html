@@ -225,6 +225,15 @@ input[type=range]{width:100%;accent-color:var(--blue);min-height:32px;padding:0;
 .score .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0}.score .badge{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
 .badge.ok{background:#26a69a33;color:#5fe0a8}.badge.no{background:#ef535033;color:#ff8a80}
 /* ===== v4: one icon set, two-phone sync, compact states ===== */
+.sg-tools.sg-four{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sg-tools.sg-four select{width:100%;min-width:0}
+.tag.fam-r{background:#7c4dff33;color:#c7b3ff;margin-left:4px}
+.proof-tbl{width:100%;border-collapse:collapse;font-size:12px}.proof-tbl th{color:var(--muted);font-weight:600;text-align:right;padding:4px 3px}.proof-tbl td{text-align:right;padding:6px 3px;border-top:1px solid rgba(36,48,66,.5)}.proof-tbl td:first-child,.proof-tbl th:first-child{text-align:left}
+.pnl-seg{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:8px}.pnl-seg button{font-size:12px}
+.pnl-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(36,48,66,.6)}
+.pnl-row .big{font-size:15px;white-space:nowrap}
+.verdict-box{margin-top:8px;padding:8px 10px;border-radius:9px;background:var(--panel);border:1px solid var(--line);font-size:12.5px;line-height:1.45}
+.pnl-tbl{width:100%;border-collapse:collapse;font-size:12px}.pnl-tbl th{text-align:right;color:var(--muted);font-weight:600;padding:4px 2px}.pnl-tbl th:first-child,.pnl-tbl td:first-child{text-align:left}
+.pnl-tbl td{text-align:right;padding:5px 2px;border-top:1px solid rgba(36,48,66,.5)}
 .rp-chart{width:100%;height:min(48dvh,440px);border-radius:10px;overflow:hidden;background:var(--bg)}
 .rp-ctl{display:grid;grid-template-columns:repeat(2,40px) 1fr repeat(2,40px) 78px;gap:6px}
 .rp-ctl button,.rp-ctl select{min-height:40px;border-radius:9px;border:1px solid var(--line);background:var(--panel);font-weight:800}
@@ -420,7 +429,7 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
       <!-- POSITIONS -->
       <div class="pane" id="pane-positions">
         <div class="kpis" id="pKpis"></div>
-        <div class="tabs" id="pTabs"><button data-v="pos">Positions</button><button data-v="ord">Orders</button><button data-v="hist">History</button><button data-v="stats">Stats</button><button data-v="act">Activity</button></div>
+        <div class="tabs" id="pTabs"><button data-v="pos">Positions</button><button data-v="ord">Orders</button><button data-v="pnl">P&amp;L</button><button data-v="hist">History</button><button data-v="stats">Stats</button><button data-v="act">Activity</button></div>
         <div id="pBody" style="display:flex;flex-direction:column;gap:8px"></div>
       </div>
 
@@ -430,9 +439,10 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
         <div class="chips" id="sgFilter"><button data-v="all">All</button><button data-v="proven">Proven edge</button><button data-v="crypto">Crypto</button><button data-v="tradfi">Stocks &amp; more</button><button data-v="aitake">AI says take</button></div>
         <div class="sg-tools"><input type="search" id="sgSearch" placeholder="Search coin or stock" autocomplete="off">
           <select id="sgSort" aria-label="Sort"><option value="edge">Edge first</option><option value="new">Newest</option><option value="score">Highest score</option><option value="win">Best win %</option></select></div>
-        <div class="sg-tools"><select id="sgGrade" aria-label="Grade"><option value="">Any grade</option><option value="A">Grade A</option><option value="B">A or B</option></select>
+        <div class="sg-tools sg-four"><select id="sgGrade" aria-label="Grade"><option value="">Any grade</option><option value="A">Grade A</option><option value="B">A or B</option></select>
           <select id="sgSetup" aria-label="Strategy"><option value="">Any strategy</option></select>
-          <select id="sgVenue" aria-label="Venue"><option value="">Both venues</option><option value="pump">Pump.fun</option><option value="binance">Binance</option></select></div>
+          <select id="sgVenue" aria-label="Venue"><option value="">Both venues</option><option value="pump">Pump.fun</option><option value="binance">Binance</option></select>
+          <select id="sgFam" aria-label="Strategy family"><option value="">Old + research</option><option value="core">Old strategies</option><option value="research">Research strategies</option></select></div>
         <div class="sg-tools sliders"><label>Score ≥ <b id="sgMinScoreTxt">0</b><input type="range" id="sgMinScore" min="0" max="100" step="5" value="0"></label><label>Win % ≥ <b id="sgMinWinTxt">0</b><input type="range" id="sgMinWin" min="0" max="80" step="5" value="0"></label></div>
         <div class="small" id="sgCount"></div>
         <div id="sgBody" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -2584,6 +2594,9 @@ function renderPositions() {
     body.innerHTML = list.map(o => `<div class="pos"><div class="hd"><span class="tag ${o.dir === 1 ? 'l' : 's'}">LIMIT ${o.dir === 1 ? 'BUY' : 'SELL'}</span><b>${esc(o.coin)}</b><span class="spacer"></span><span class="small">${ago(o.created)} ago</span></div>
       <div class="small">$${(o.amt || o.margin || 0).toFixed(2)} × ${o.lev} = $${o.notional.toFixed(0)} at ${fpc(o.limit, o.coin)} · stop ${fpc(o.initStop, o.coin)} · now ${fpc(mid(o.coin), o.coin)}${mid(o.coin) ? ` (<b>${((o.limit - mid(o.coin)) / mid(o.coin) * 100).toFixed(2)}%</b> away)` : ''} · ${isBN(o.coin) ? 'Binance' : 'Pump.fun'}${o.by ? ' · by ' + esc(o.by) : ''}</div>
       <div class="acts2"><button onclick="UI.goCoin('${esc(o.coin)}')">Show</button><button onclick="UI.cancelOrder(${o.id})" style="color:var(--down)">Cancel</button></div></div>`).join('') || '<div class="empty">No open orders.</div>';
+  } else if (pTab === 'pnl') {
+    body.innerHTML = pnlHtml();
+    if (!st.brainSum || Date.now() - st.brainSumAt > 60000) { st.brainSumAt = Date.now(); srv('/api/summary').then(d => { st.brainSum = d; if (st.sheet === 'positions' && pTab === 'pnl') $('pBody').innerHTML = pnlHtml(); }).catch(() => {}); }
   } else if (pTab === 'act') {
     const seen = new Set(), list = Sync.activity.slice().reverse().filter(a => { if (!a.key) return true; if (seen.has(a.key)) return false; seen.add(a.key); return true; }).slice(0, 120);
     const when = (t) => { const d = new Date(t), td = new Date(); return (d.toDateString() === td.toDateString() ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
@@ -2627,6 +2640,50 @@ function grp(list, key) { const m = {}; list.forEach(t => { const k = key(t); (m
 function tblHtml(rows, title, note) {
   if (!rows.length) return '';
   return `<div class="card"><h4>${title}</h4><table class="tbl"><tr><th></th><th>N</th><th>Win</th><th>Avg R</th><th>P&amp;L</th></tr>${rows.map(x => `<tr><td>${esc(x.k)}</td><td>${x.n}</td><td>${Math.round(x.win * 100)}%</td><td class="${cls(x.avgR)}">${fr(x.avgR)}</td><td class="${cls(x.pnl)}">${money(x.pnl, null)}</td></tr>`).join('')}</table>${note ? `<div class="small" style="margin-top:6px">${note}</div>` : ''}</div>`;
+}
+// ---------- P&L by period: your own calls vs copied bot signals vs the bot's automatic (paper) trading ----------
+let pnlPer = 'today', pnlGrain = 'day';
+function periodKeys() {
+  const d = new Date(), day = today(), dow = (d.getDay() + 6) % 7, m = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
+  const wk = m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0') + '-' + String(m.getDate()).padStart(2, '0');
+  return { day, wk, mo: day.slice(0, 7) };
+}
+const weekOf = (d) => { const t = new Date(d + 'T00:00:00Z'), dow = (t.getUTCDay() + 6) % 7; return new Date(t.getTime() - dow * 864e5).toISOString().slice(0, 10); };
+const inPeriod = (d, per, K) => !!d && (per === 'all' || (per === 'today' ? d === K.day : per === 'week' ? d >= K.wk : d.startsWith(K.mo)));
+const srcGroup = (t) => t.src === 'bot' ? 'bot' : t.src === 'tool' ? 'radar' : 'own';
+const GROUP_NAME = { own: 'Your own calls', radar: 'Radar setups (app rules)', bot: 'Copied bot signals', auto: 'Bot on its own (paper, automatic)' };
+function aggT(list) { const n = list.length, w = list.filter(t => t.pnl > 0).length, pnl = list.reduce((a, t) => a + (t.pnl || 0), 0), r = list.reduce((a, t) => a + (isFinite(t.r) ? t.r : 0), 0); return { n, w, pnl, r }; }
+function pnlRow(name, a, note) {
+  return `<div class="pnl-row"><div><b>${name}</b><div class="small">${a.n ? `${a.n} trades · ${Math.round(a.w / a.n * 100)}% won · ${(a.r / a.n >= 0 ? '+' : '−') + Math.abs(a.r / a.n).toFixed(2)}R avg` : 'no closed trades'}${note ? ' · ' + note : ''}</div></div><b class="num big ${cls(a.pnl)}">${a.n ? money(a.pnl) : '—'}</b></div>`;
+}
+function pnlHtml() {
+  const K = periodKeys(), all = closedList().filter(t => !t.legacy), list = all.filter(t => inPeriod(t.closeDay, pnlPer, K));
+  const g = { own: aggT(list.filter(t => srcGroup(t) === 'own')), radar: aggT(list.filter(t => srcGroup(t) === 'radar')), bot: aggT(list.filter(t => srcGroup(t) === 'bot')) };
+  const tot = aggT(list), B = st.brainSum && (st.brainSum.accounts || []).find(a => a.id === 'brain'), P = B && B.periods ? B.periods[pnlPer] : null;
+  const seg = `<div class="seg pnl-seg">${[['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['all', 'All time']].map(([k, l]) => `<button class="${pnlPer === k ? 'on' : ''}" onclick="UI.pnlPeriod('${k}')">${l}</button>`).join('')}</div>`;
+  // verdict: compare average R per trade (fair across different sizes); needs 10+ trades on each side
+  const mine = { n: g.own.n + g.radar.n, r: g.own.r + g.radar.r }, need = 10;
+  let verdict;
+  if (mine.n < need || g.bot.n < need) verdict = `Too early to say who's better: need ${need}+ closed trades on each side in this period (your calls ${mine.n}, copied bot ${g.bot.n}). Try "All time".`;
+  else { const a = mine.r / mine.n, b = g.bot.r / g.bot.n; verdict = Math.abs(a - b) < 0.1 ? `About even: your calls ${a.toFixed(2)}R vs copied bot ${b.toFixed(2)}R per trade.` : a > b ? `Your own calls are doing better: ${a.toFixed(2)}R vs ${b.toFixed(2)}R per trade for copied bot signals.` : `Copied bot signals are doing better: ${b.toFixed(2)}R vs ${a.toFixed(2)}R per trade for your own calls.`; }
+  // daily table, last 14 days
+  const RA = st.brainSum && (st.brainSum.accounts || []).find(a => a.id === 'research'), RP = RA && RA.periods ? RA.periods[pnlPer] : null;
+  const keyOf = (d) => !d ? null : pnlGrain === 'month' ? d.slice(0, 7) : pnlGrain === 'week' ? weekOf(d) : d;
+  const days = [...new Set([...all.map(t => keyOf(t.closeDay)).filter(Boolean), ...(B && B.periods ? B.periods.daily.map(x => keyOf(x.d)) : [])])].sort().reverse().slice(0, pnlGrain === 'day' ? 14 : 12);
+  const botIn = (k) => { const L = (B && B.periods ? B.periods.daily : []).filter(x => keyOf(x.d) === k); return L.length ? { pnl: L.reduce((a, x) => a + x.pnl, 0), n: L.reduce((a, x) => a + x.n, 0) } : null; };
+  const label = (k) => pnlGrain === 'month' ? new Date(k + '-01T00:00:00').toLocaleDateString([], { month: 'short', year: '2-digit' }) : (pnlGrain === 'week' ? 'Wk ' : '') + new Date(k + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' });
+  const cell = (v, n) => n ? `<span class="num ${cls(v)}">${(v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2)}</span>` : '<span class="muted">·</span>';
+  const rows = days.map(d => { const L = all.filter(t => keyOf(t.closeDay) === d), o = aggT(L.filter(t => srcGroup(t) !== 'bot')), c = aggT(L.filter(t => srcGroup(t) === 'bot')), z = botIn(d);
+    return `<tr><td>${label(d)}</td><td>${cell(o.pnl, o.n)}</td><td>${cell(c.pnl, c.n)}</td><td>${cell(z ? z.pnl : 0, z ? z.n : 0)}</td></tr>`; }).join('');
+  const people = [...new Set(list.map(t => t.by || 'Unknown'))];
+  return seg +
+    `<div class="card"><h4><span>Total (you + your friend)</span><b class="num ${cls(tot.pnl)}">${tot.n ? money(tot.pnl) : '—'}</b></h4>
+      ${pnlRow(GROUP_NAME.own, g.own)}${pnlRow(GROUP_NAME.radar, g.radar)}${pnlRow(GROUP_NAME.bot, g.bot)}
+      <div class="hr"></div>${RP ? pnlRow('Research account (paper)', RP, 'research rules, $500') : ''}${P ? pnlRow(GROUP_NAME.auto, P, 'its own $500 paper account') : `<div class="small">${settings.srv ? 'Loading the bot\'s numbers…' : 'Connect the data address in Settings to see the bot\'s own P&L.'}</div>`}
+      <div class="verdict-box">${esc(verdict)}</div></div>` +
+    (people.length > 1 || (people[0] && people[0] !== 'Unknown') ? `<div class="card"><h4>By person</h4>${people.map(p => pnlRow(esc(p === settings.userName ? p + ' (you)' : p), aggT(list.filter(t => (t.by || 'Unknown') === p)))).join('')}</div>` : '') +
+    `<div class="card"><h4><span>${pnlGrain === 'day' ? 'Day by day' : pnlGrain === 'week' ? 'Week by week' : 'Month by month'}</span><span class="seg">${[['day', 'Days'], ['week', 'Weeks'], ['month', 'Months']].map(([k, l]) => `<button class="${pnlGrain === k ? 'on' : ''}" onclick="UI.pnlGrain('${k}')">${l}</button>`).join('')}</span></h4><table class="pnl-tbl"><tr><th>${pnlGrain === 'day' ? 'Day' : pnlGrain === 'week' ? 'Week of' : 'Month'}</th><th>Own + Radar</th><th>Copied bot</th><th>Bot automatic</th></tr>${rows || '<tr><td colspan="4" class="muted">No closed trades yet</td></tr>'}</table>
+      <div class="small" style="margin-top:6px">Days run midnight to midnight on your phone's clock. "Bot automatic" is the bot's own paper account and is not your money.</div></div>`;
 }
 function realVsPaper(list) {
   const r = list.filter(t => t.real); if (!r.length) return '<div class="card"><h4>Real vs paper</h4><div class="small">Tap “Took it real?” on a trade you also placed with real money (add your real fill prices if they differ). This shows how close real results are to paper.</div></div>';
@@ -2701,25 +2758,25 @@ async function renderSignals() {
     const win = (s) => s.combo && s.combo.win != null ? s.combo.win : null, edge = (s) => s.combo && s.combo.status === 'ON' ? 3 : s.combo && s.combo.status === 'THIN' ? 2 : s.combo && s.combo.status === 'OFF' ? 0 : 1;
     let shown = sgCache.filter(s => (sgFilter === 'all' || (sgFilter === 'proven' ? s.combo && s.combo.status === 'ON' : sgFilter === 'aitake' ? s.ai && s.ai.v === 'take' : s.kind === sgFilter))
       && (!F.q || dispCoin(s.coin).toLowerCase().replace('xyz:', '').includes(F.q)) && (!F.grade || (F.grade === 'A' ? s.grade === 'A' : s.grade === 'A' || s.grade === 'B'))
-      && (!F.setup || s.setup === F.setup) && (!F.venue || (F.venue === 'binance') === isBN(s.coin)) && s.score >= F.minScore && (!F.minWin || (win(s) != null && win(s) * 100 >= F.minWin)));
+      && (!F.setup || s.setup === F.setup) && (!F.fam || (s.fam || 'core') === F.fam) && (!F.venue || (F.venue === 'binance') === isBN(s.coin)) && s.score >= F.minScore && (!F.minWin || (win(s) != null && win(s) * 100 >= F.minWin)));
     shown.sort(F.sort === 'new' ? (a, b) => b.t - a.t : F.sort === 'score' ? (a, b) => b.score - a.score : F.sort === 'win' ? (a, b) => (win(b) ?? -1) - (win(a) ?? -1) : (a, b) => edge(b) - edge(a) || (b.combo ? b.combo.mean : 0) - (a.combo ? a.combo.mean : 0) || b.t - a.t);
     $('sgCount').textContent = `${shown.length} of ${sgCache.length} recent signals`;
     shown = shown.slice(0, 80);
     body.innerHTML = shown.map(s => {
-      const L = s.dir === 1, b = s.brain || {}, inPump = !!st.meta[s.coin];
+      const L = s.dir === 1, b = (s.fam === 'research' ? s.research : s.brain) || {}, inPump = !!st.meta[s.coin];
       return `<div class="pos" style="border-color:${s.proven ? 'rgba(38,166,154,.6)' : 'var(--line)'}">
-        <div class="hd"><span class="tag ${L ? 'l' : 's'}">${L ? 'LONG' : 'SHORT'}</span><b>${esc(dispCoin(s.coin))}</b>${venueTag(s)}<span class="small">${esc(TF_LABEL[s.tf])} · ${esc(s.setup)} · ${esc(s.grade)}</span><span class="spacer"></span><span class="tag n">score ${s.score}</span></div>
+        <div class="hd"><span class="tag ${L ? 'l' : 's'}">${L ? 'LONG' : 'SHORT'}</span><b>${esc(dispCoin(s.coin))}</b>${venueTag(s)}<span class="small">${esc(TF_LABEL[s.tf])} · ${esc(s.setup)} · ${esc(s.grade)}</span>${s.fam === 'research' ? '<span class="tag fam-r">RESEARCH</span>' : ''}<span class="spacer"></span><span class="tag n">score ${s.score}</span></div>
         <div class="edge-badge ${s.combo && s.combo.status === 'ON' ? 'ok' : s.combo && s.combo.n >= 30 && s.combo.mean < 0 ? 'bad' : 'mid'}">${s.combo && s.combo.status === 'ON' ? '✅ Proven edge after fees' : s.combo && s.combo.n >= 30 && s.combo.mean < 0 ? '⚠️ Losing record — think twice' : 'Not proven yet'} · ${s.combo ? `${s.combo.n} trades · ${s.combo.win != null ? Math.round(s.combo.win * 100) + '% won · ' : ''}${s.combo.mean >= 0 ? '+' : ''}${(+s.combo.mean).toFixed(2)}R avg` : ''}</div>
         <div class="g3"><div><span>Entry</span><b class="num">${fpc(s.entry || s.ref, s.coin)}</b></div><div><span>Stop</span><b class="num down">${fpc(s.stop, s.coin)}</b></div><div><span>TP1 · TP2</span><b class="num up">${s.tp1 ? fpc(s.tp1, s.coin) + ' · ' + fpc(s.tp2, s.coin) : '--'}</b></div></div>${s.status === 'pending' ? '<div class="small amber">Just fired — entry fills at the next candle open.</div>' : ''}
         <div class="verd">${esc(s.style)} · confidence <b>${esc(s.tier)}</b> · setup record <b class="st-${s.combo.status}">${s.combo.status}</b> (${s.combo.n} trades, ${s.combo.mean >= 0 ? '+' : ''}${s.combo.mean}R avg)<br>${(s.why || []).map(esc).join(' · ')}</div>
         ${s.ai ? `<div class="ai ai-${esc(s.ai.v)}"><span class="ai-v">AI · ${esc(s.ai.v.toUpperCase())} <span class="num">${s.ai.c}%</span></span> ${esc(s.ai.why)}${s.ai.risks && s.ai.risks.length ? `<div class="small">Risks: ${s.ai.risks.map(esc).join(' · ')}</div>` : ''}</div>` : ''}
-        <div class="small">${ago(s.t)} ago${s.movedR != null ? ` · price moved ${s.movedR >= 0 ? '+' : ''}${s.movedR.toFixed(2)}× risk since` : ''}${b.pos ? ` · bot took it: $${b.risk} risk at ${b.lev}×` : b.skip ? ` · bot skipped: ${esc(b.skip)}` : ''}${s.result ? ` · result ${s.result.std >= 0 ? '+' : ''}${s.result.std}R` : s.status === 'void' ? ' · void' : ''}</div>
+        <div class="small">${ago(s.t)} ago${s.movedR != null ? ` · price moved ${s.movedR >= 0 ? '+' : ''}${s.movedR.toFixed(2)}× risk since` : ''}${b.pos ? ` · ${s.fam === 'research' ? 'Research account' : 'bot'} took it: $${b.risk} risk at ${b.lev}×` : b.skip ? ` · ${s.fam === 'research' ? 'Research account' : 'bot'} skipped: ${esc(b.skip)}` : ''}${s.result ? ` · result ${s.result.std >= 0 ? '+' : ''}${s.result.std}R` : s.status === 'void' ? ' · void' : ''}</div>
         <div class="acts2"><button onclick="UI.copySig('${s.id}')" ${inPump ? '' : 'disabled'}>Copy to ticket</button><button onclick="UI.pumpSig('${s.id}')">${isBN(s.coin) ? 'Binance' : 'Pump.fun'} ↗</button></div></div>`;
     }).join('') || `<div class="empty">${sgFilter === 'proven' ? 'No proven-edge signals yet. A setup needs 30+ paper trades with profit after fees before it shows here. Try “All signals”.' : 'No signals yet — the server is still loading history.'}</div>`;
   } catch (e) { body.innerHTML = `<div class="bad-box">Can't reach your server (${esc(e.message)}). Check the address/key in Settings.</div>`; }
 }
 function sgF() {
-  return { q: ($('sgSearch').value || '').trim().toLowerCase(), sort: $('sgSort').value, grade: $('sgGrade').value, setup: $('sgSetup').value, venue: $('sgVenue').value,
+  return { q: ($('sgSearch').value || '').trim().toLowerCase(), sort: $('sgSort').value, grade: $('sgGrade').value, setup: $('sgSetup').value, venue: $('sgVenue').value, fam: $('sgFam').value,
     minScore: +$('sgMinScore').value || 0, minWin: +$('sgMinWin').value || 0 };
 }
 function sparkSvg(curve, start) {
@@ -2746,14 +2803,30 @@ function scoreCard(d) {
     ${d.review && d.review.text ? `<div class="small" style="margin-top:6px"><b>Weekly review:</b> ${esc(d.review.text)}</div>` : ''}
     <button class="btn ghost" style="margin-top:8px" onclick="UI.exportCsv()">Export trades (CSV)</button></div>`;
 }
+// Current vs Research: which strategy family actually makes money after fees, judged against random entries
+function proofCard(d, lab) {
+  const F = (lab && lab.families) || {}, acc = (id) => (d.accounts || []).find(a => a.id === id);
+  const sgn = (v) => v == null ? '--' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + 'R';
+  const row = (k, name) => { const x = F[k]; if (!x) return `<tr><td>${name}</td><td colspan="4" class="muted">no finished trades yet</td></tr>`;
+    return `<tr><td>${name}</td><td>${x.n.toLocaleString()}</td><td>${x.win != null ? Math.round(x.win * 100) + '%' : '--'}</td><td class="${cls(x.avg)}">${sgn(x.avg)}</td><td class="small">${sgn(x.lo)} to ${sgn(x.hi)}</td></tr>`; };
+  const vr = (k) => F[k] ? F[k].verdict : 'no data yet';
+  const ac = (id, name) => { const a = acc(id); return a ? `<div class="row"><span>${name}</span><span class="num">${a.trades} trades · <b class="${cls(a.retPct)}">${a.retPct >= 0 ? '+' : ''}${a.retPct}%</b> · ${a.expectancyR != null ? sgn(a.expectancyR) : '--'} · worst drop −${a.maxDD}%</span></div>` : ''; };
+  const style = (fam) => ['Day', 'Swing', 'Scalp'].map(s => F[fam + '|' + s] ? `${s} ${sgn(F[fam + '|' + s].avg)} (${F[fam + '|' + s].n})` : '').filter(Boolean).join(' · ');
+  return `<div class="card"><h4><span>Old vs Research strategies</span><span class="small">after fees</span></h4>
+    <table class="proof-tbl"><tr><th>Family</th><th>Trades</th><th>Won</th><th>Avg</th><th>95% range</th></tr>${row('core', 'Old strategies')}${row('research', 'Research strategies')}${row('baseline', 'Random entries')}</table>
+    <div class="row"><span>Old</span><b>${esc(vr('core'))}</b></div><div class="small">${esc(style('core'))}</div>
+    <div class="row"><span>Research</span><b>${esc(vr('research'))}</b></div><div class="small">${esc(style('research'))}</div>
+    <div class="hr"></div>${ac('brain', 'Brain account (old)')}${ac('research', 'Research account')}
+    <div class="small" style="margin-top:6px">How to read it: a family only counts as <b>proven profitable</b> when it has 100+ finished trades, its whole 95% range is above 0R, and it beats random entries. Every paper trade pays real fees. Money in: wait for “PROFITABLE (proven)”, then trade small for 3 months first.</div></div>`;
+}
 async function renderLab() {
   document.querySelectorAll('#lbTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === lbTab));
   const body = $('lbBody');
   if (!settings.srv) { body.innerHTML = noSrv(); return; }
   try {
     if (lbTab === 'acc') {
-      const d = await srv('/api/summary');
-      body.innerHTML = scoreCard(d) + `<div class="small">Server ${esc(d.feed)} · ${d.ready}/${d.markets} markets (${d.tradfi} stocks & more) · ${d.research.toLocaleString()} research trades · ${d.openResearch} open</div>` + d.accounts.map(a => `<div class="pos">
+      const d = await srv('/api/summary'); let lab = null; try { lab = await srv('/api/lab'); } catch (e) { }
+      body.innerHTML = proofCard(d, lab) + scoreCard(d) + `<div class="small">Server ${esc(d.feed)} · ${d.ready}/${d.markets} markets (${d.tradfi} stocks & more) · ${d.research.toLocaleString()} research trades · ${d.openResearch} open</div>` + d.accounts.map(a => `<div class="pos">
         <div class="hd"><b>${esc(a.name)}</b><span class="small">${esc(a.desc)}</span><span class="spacer"></span><b class="num ${cls(a.retPct)}">$${a.equity.toFixed(2)} · ${a.retPct >= 0 ? '+' : ''}${a.retPct}%</b></div>
         ${sparkSvg(a.curve, a.start)}
         <div class="g3"><div><span>Trades</span><b>${a.trades}</b></div><div><span>Win rate</span><b>${a.winRate != null ? Math.round(a.winRate * 100) + '%' : '--'}</b></div><div><span>Avg</span><b class="${cls(a.avgR)}">${a.avgR != null ? fr(a.avgR) : '--'}</b></div>
@@ -2900,6 +2973,8 @@ function readSync() {
 Object.assign(UI, {
   navSignals() { UI.nav(st.sigSub || 'radar'); },
   showActivity() { pTab = 'act'; UI.nav('positions'); },
+  pnlPeriod(p) { pnlPer = p; $('pBody').innerHTML = pnlHtml(); },
+  pnlGrain(g) { pnlGrain = g; $('pBody').innerHTML = pnlHtml(); },
   saveSync() {
     readSync(); save(LS.set, settings);
     if (settings.fbUrl && !settings.userName) { toast('Add your name first — your friend sees it next to your actions'); $('sName').focus(); return; }
@@ -3032,7 +3107,7 @@ $('tkSubmit').addEventListener('click', tkSubmit);
 $('tkCopy').addEventListener('click', () => { const c = tkCalc(); if (!c || c.err) return; copyPump({ coin: ui.coin, dir: tk.dir, stop: c.stop, tp1: tk.tpMode === 'plan' ? c.tp1 : tk.tp, tp2: tk.tpMode === 'plan' ? c.tp2 : tk.tp, lev: c.lev, size: c.notional.toFixed(0), margin: c.margin.toFixed(2) }); });
 document.querySelectorAll('#pTabs button').forEach(b => b.addEventListener('click', () => { pTab = b.dataset.v; renderPositions(); }));
 document.querySelectorAll('#sgFilter button').forEach(b => b.addEventListener('click', () => { sgFilter = b.dataset.v; renderSignals(); }));
-['sgSearch', 'sgSort', 'sgGrade', 'sgSetup', 'sgVenue', 'sgMinScore', 'sgMinWin'].forEach(id => $(id).addEventListener('input', () => { $('sgMinScoreTxt').textContent = $('sgMinScore').value; $('sgMinWinTxt').textContent = $('sgMinWin').value + '%'; renderSignals(); }));
+['sgSearch', 'sgSort', 'sgGrade', 'sgSetup', 'sgVenue', 'sgFam', 'sgMinScore', 'sgMinWin'].forEach(id => $(id).addEventListener('input', () => { $('sgMinScoreTxt').textContent = $('sgMinScore').value; $('sgMinWinTxt').textContent = $('sgMinWin').value + '%'; renderSignals(); }));
 document.querySelectorAll('#lbTabs button').forEach(b => b.addEventListener('click', () => { lbTab = b.dataset.v; renderLab(); }));
 setInterval(() => { if (st.sheet === 'signals') renderSignals(); if (st.sheet === 'lab' && lbTab === 'acc') renderLab(); }, 30000);
 setInterval(pollEvents, 30000);

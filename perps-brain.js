@@ -352,6 +352,7 @@ const DEFAULTS = {
   feeTakerPct: 0.095, feeMakerPct: 0.065,          // Pump.fun ≈ Hyperliquid fee + Pump.fun surcharge (edit if yours differ)
   slippagePct: { crypto: 0.02, tradfi: 0.05 },
   timeframes: ['1m', '5m', '15m', '30m', '1h', '4h', '1d'],
+  research: { riskPct: 1, maxLev: 3, maxFeeShare: 0.1, dailyLossPct: 3, weeklyLossPct: 6, ddHalvePct: 10, ddPausePct: 20, maxOpen: 4, maxOpenRiskPct: 5 },
   venues: ['pump', 'binance'], binanceMax: 40, binFeeTaker: 0.05, binFeeMaker: 0.02,   // Binance USDT-M futures, regular tier (BNB discount makes it lower)
   dexes: ['core', 'xyz'], maxMarkets: 400, bars: 300,
   openrouterKey: '', openrouterModel: 'openrouter/auto',
@@ -475,13 +476,22 @@ async function discover() {
 
 // ---------- Binance USDT-M Futures (public market data, no key needed) ----------
 const BINANCE = 'https://fapi.binance.com';
+// GitHub's servers are in the US and Binance Futures refuses them (HTTP 451). Binance's public market-data mirror
+// (data-api.binance.vision) is not region-blocked but only has SPOT prices — used as a stand-in for the perp price
+// (usually within a few hundredths of a percent). Funding isn't available there.
+const BINANCE_SPOT = 'https://data-api.binance.vision';
+let BIN_MODE = 'futures';
+const spotPath = (p) => p.replace('/fapi/v1/exchangeInfo', '/api/v3/exchangeInfo').replace('/fapi/v1/ticker/24hr', '/api/v3/ticker/24hr').replace('/fapi/v1/klines', '/api/v3/klines');
 const venueStatus = { pump: 'unknown', binance: 'off' };
 async function bget(p) {
   for (let attempt = 0; ; attempt++) {
     try {
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
-      const r = await fetch(BINANCE + p, { signal: ctl.signal }); clearTimeout(to);
+      if (BIN_MODE === 'spot' && p.startsWith('/fapi/v1/premiumIndex')) { clearTimeout(to); return []; }
+      const viaFutures = BIN_MODE === 'futures';
+      const r = await fetch(viaFutures ? BINANCE + p : BINANCE_SPOT + spotPath(p), { signal: ctl.signal }); clearTimeout(to);
       if (r.status === 429 || r.status === 418) { await sleep(5000 * (attempt + 1)); if (attempt < 4) continue; }
+      if ((r.status === 451 || r.status === 403) && viaFutures) { if (BIN_MODE === 'futures') { BIN_MODE = 'spot'; log('Binance Futures blocks this server (HTTP ' + r.status + ') — using Binance public spot prices instead'); } attempt = -1; continue; }
       if (r.status === 451 || r.status === 403) throw new Error('Binance blocks this server location (HTTP ' + r.status + ')');
       if (!r.ok) throw new Error('Binance HTTP ' + r.status);
       return await r.json();
@@ -490,11 +500,13 @@ async function bget(p) {
 }
 const BIN_LEV = { BTCUSDT: 100, ETHUSDT: 100 };   // real caps depend on position size and your account — edit if yours differ
 async function discoverBinance() {
+  if (BIN_MODE === 'hl') return discoverBinanceTwins();
   try {
     const [ex, tk, pi] = await Promise.all([bget('/fapi/v1/exchangeInfo'), bget('/fapi/v1/ticker/24hr'), bget('/fapi/v1/premiumIndex')]);
     const vol = {}; for (const t of tk) vol[t.symbol] = +t.quoteVolume || 0;
     const fund = {}, mark = {}; for (const x of pi) { fund[x.symbol] = +x.lastFundingRate; mark[x.symbol] = +x.markPrice; }
-    const list = ex.symbols.filter(x => x.contractType === 'PERPETUAL' && x.status === 'TRADING' && x.quoteAsset === 'USDT' && /^[A-Z0-9]+$/.test(x.symbol))
+    const STABLE = /^(USDC|FDUSD|TUSD|USDP|DAI|BUSD|EUR|AEUR|EURI|USD1|XUSD|BFUSD|RLUSD|USDE)USDT$/;
+    const list = ex.symbols.filter(x => (BIN_MODE === 'spot' ? x.isSpotTradingAllowed !== false : x.contractType === 'PERPETUAL') && x.status === 'TRADING' && x.quoteAsset === 'USDT' && /^[A-Z0-9]+$/.test(x.symbol) && !STABLE.test(x.symbol))
       .sort((a, b) => (vol[b.symbol] || 0) - (vol[a.symbol] || 0)).slice(0, cfg.binanceMax);
     list.forEach((x, i) => {
       const coin = 'BN:' + x.symbol, f = { funding: isFinite(fund[x.symbol]) ? fund[x.symbol] / 8 : null, vol: vol[x.symbol] || 0, maxLev: BIN_LEV[x.symbol] || (i < 15 ? 50 : 25), mark: mark[x.symbol] || 0 };
@@ -502,8 +514,28 @@ async function discoverBinance() {
       if (m) Object.assign(m, f);
       else M.set(coin, { coin, dex: 'binance', venue: 'binance', kind: 'crypto', ...f, ready: false, bars: {}, part: {}, cur1m: null, evalT: {}, lastMsg: 0 });
     });
-    venueStatus.binance = 'ok'; return list.length;
-  } catch (e) { venueStatus.binance = 'error: ' + e.message; log('Binance unavailable:', e.message); return 0; }
+    venueStatus.binance = BIN_MODE === 'spot' ? 'ok (spot prices as a stand-in — Binance Futures blocks GitHub servers)' : 'ok'; return list.length;
+  } catch (e) { log('Binance unavailable:', e.message, '— using Hyperliquid twin prices'); BIN_MODE = 'hl'; return discoverBinanceTwins(); }
+}
+// Binance blocks GitHub's US servers (HTTP 451), mirror included. Fallback: the same coin's Hyperliquid perp as the price feed
+// (majors track Binance within a few hundredths of a percent), with Binance's fees, $5 minimum and leverage applied.
+const BN_TWINS = ['BTC','ETH','SOL','XRP','DOGE','BNB','ADA','SUI','LINK','AVAX','LTC','TRX','DOT','NEAR','WLD','HYPE','ENA','kPEPE','kBONK','WIF','TIA','OP','ARB','AAVE','UNI','FARTCOIN','TAO','ZEC','FIL','APT','INJ','SEI','BCH','ETC','TON','ONDO','JUP','PENGU','TRUMP','VIRTUAL','kSHIB','CRV','LDO','PUMP','XPL','ASTER','LINEA','WLFI'];
+const bnSym = (hl) => (/^k[A-Z]/.test(hl) ? '1000' + hl.slice(1) : hl) + 'USDT';
+async function discoverBinanceTwins() {
+  try {
+    const [meta, ctxs] = await info({ type: 'metaAndAssetCtxs' });
+    const rows = [];
+    meta.universe.forEach((u, i) => { if (!u.isDelisted && BN_TWINS.includes(u.name)) { const c = ctxs[i] || {}; rows.push({ hl: u.name, vol: +(c.dayNtlVlm || 0), funding: c.funding != null ? +c.funding : null, mark: +(c.markPx || 0) }); } });
+    rows.sort((a, b) => b.vol - a.vol);
+    rows.slice(0, cfg.binanceMax).forEach((r, i) => {
+      const coin = 'BN:' + bnSym(r.hl), f = { src: r.hl, funding: r.funding, vol: r.vol, maxLev: BIN_LEV[bnSym(r.hl)] || (i < 15 ? 50 : 25), mark: r.mark };
+      const m = M.get(coin);
+      if (m) Object.assign(m, f);
+      else M.set(coin, { coin, dex: 'binance', venue: 'binance', kind: 'crypto', ...f, ready: false, bars: {}, part: {}, cur1m: null, evalT: {}, lastMsg: 0 });
+    });
+    venueStatus.binance = `ok — ${Math.min(rows.length, cfg.binanceMax)} coins. Binance blocks GitHub's servers, so prices come from the same coin on Hyperliquid (within ~0.05%); Binance fees and minimums are used`;
+    return Math.min(rows.length, cfg.binanceMax);
+  } catch (e) { venueStatus.binance = 'error: ' + e.message; log('Binance twins unavailable:', e.message); return 0; }
 }
 async function discoverAll() {
   let n = 0;
@@ -522,7 +554,8 @@ function upsert(arr, b) {
   if (arr.length > cfg.bars + 50) arr.splice(0, arr.length - cfg.bars);
 }
 async function fetchBars(coin, iv, count) {
-  if (coin.startsWith('BN:')) {
+  if (coin.startsWith('BN:') && M.get(coin) && M.get(coin).src) coin = M.get(coin).src;   // Hyperliquid twin price feed
+  else if (coin.startsWith('BN:')) {
     const rows = await bget(`/fapi/v1/klines?symbol=${coin.slice(3)}&interval=${iv}&limit=${Math.max(2, Math.min(1500, count + 1))}`);
     return rows.map(k => ({ timestamp: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));
   }
@@ -693,6 +726,68 @@ function extraSetups(m, tf, bars, S, i) {
       if (rev && (dir === 1 ? b.close < mid : b.close > mid)) out.push({ dir, name: 'Cascade Fade', counter: true, stop: dir === 1 ? Math.min(c.low, b.low) - 0.1 * A : Math.max(c.high, b.high) + 0.1 * A });
     }
   }
+  for (const x of researchSetups(m, tf, bars, S, i)) out.push(x);
+  return out;
+}
+
+// ===== Research family (from the 5-volume research): rules written down before testing, tracked apart from the old setups =====
+// Families: 'core' = the original setups, 'research' = research rules, 'baseline' = random entries (the null model every edge must beat).
+const RESEARCH_SETUPS = new Set(['Trend Pullback (ADX)', 'Confirmed Breakout', 'Range Fade (ADX)']);
+const BASELINE_SETUP = 'Random Entry (baseline)';
+const famOf = (setup) => setup === BASELINE_SETUP ? 'baseline' : RESEARCH_SETUPS.has(setup) ? 'research' : 'core';
+const RESEARCH_TFS = new Set(['15m', '30m', '1h', '4h', '1d']);   // research: scalps lose to fees, test day/swing only
+// Wilder ADX(14); returns { adx, pdi, mdi } arrays
+function adxSeries(bars, p = 14) {
+  const n = bars.length, adx = new Array(n).fill(null), pdi = new Array(n).fill(null), mdi = new Array(n).fill(null);
+  let tr = 0, pd = 0, md = 0, dxSum = 0, a = null;
+  for (let i = 1; i < n; i++) {
+    const b = bars[i], q = bars[i - 1], up = b.high - q.high, dn = q.low - b.low;
+    const t = Math.max(b.high - b.low, Math.abs(b.high - q.close), Math.abs(b.low - q.close));
+    const P = up > dn && up > 0 ? up : 0, Mi = dn > up && dn > 0 ? dn : 0;
+    if (i <= p) { tr += t; pd += P; md += Mi; if (i < p) continue; } else { tr = tr - tr / p + t; pd = pd - pd / p + P; md = md - md / p + Mi; }
+    const pi = tr ? 100 * pd / tr : 0, mi = tr ? 100 * md / tr : 0, dx = pi + mi ? 100 * Math.abs(pi - mi) / (pi + mi) : 0;
+    pdi[i] = pi; mdi[i] = mi;
+    if (a === null) { dxSum += dx; if (i === 2 * p - 1) a = dxSum / p; else continue; } else a = (a * (p - 1) + dx) / p;
+    adx[i] = a;
+  }
+  return { adx, pdi, mdi };
+}
+function researchSetups(m, tf, bars, S, i) {
+  const out = []; if (!RESEARCH_TFS.has(tf) || i < 60) return out;
+  const b = bars[i], prev = bars[i - 1], A = S.atr[i]; if (!A) return out;
+  const D = adxSeries(bars.slice(Math.max(0, i - 200), i + 1)), k = D.adx.length - 1, adx = D.adx[k], adx3 = D.adx[k - 3];
+  if (adx == null) return out;
+  const e20 = S.ema20[i], e50 = S.ema50[i], r = S.rsi[i];
+  // (1) Trend Pullback (ADX): Vol 4 trend-following — trend confirmed by ADX ≥ 20 and EMA20/50 stack, buy the pullback to EMA20 that closes back with the trend
+  if (adx >= 20 && e20 != null && e50 != null) {
+    for (const dir of [1, -1]) {
+      const stack = dir === 1 ? e20 > e50 && b.close > e50 : e20 < e50 && b.close < e50;
+      const touched = dir === 1 ? Math.min(prev.low, b.low) <= e20 : Math.max(prev.high, b.high) >= e20;
+      const resumed = dir === 1 ? b.close > e20 && b.close > b.open : b.close < e20 && b.close < b.open;
+      const rsiOk = r != null && (dir === 1 ? r > 40 && r < 70 : r < 60 && r > 30);
+      if (stack && touched && resumed && rsiOk) {
+        const swing = dir === 1 ? Math.min(prev.low, b.low) : Math.max(prev.high, b.high);
+        let stop = swing - dir * 0.3 * A; if (Math.abs(b.close - stop) < A) stop = b.close - dir * A;
+        if (Math.abs(b.close - stop) <= 2.5 * A) out.push({ dir, name: 'Trend Pullback (ADX)', counter: false, stop, fam: 'research' });
+      }
+    }
+  }
+  // (2) Confirmed Breakout: Vol 2 — previous candle closed ≥0.25 ATR past the 20-bar range on ≥1.5× volume, this candle holds outside, ADX rising
+  if (S.volAvg[i - 1] != null && S.atr[i - 1] && adx3 != null && adx > adx3) {
+    let hi = -Infinity, lo = Infinity; for (let j = i - 21; j <= i - 2; j++) { hi = Math.max(hi, bars[j].high); lo = Math.min(lo, bars[j].low); }
+    const A1 = S.atr[i - 1], volOk = (prev.volume || 0) >= 1.5 * S.volAvg[i - 1];
+    if (volOk && prev.close >= hi + 0.25 * A1 && b.close > hi && b.low > hi - 0.25 * A) out.push({ dir: 1, name: 'Confirmed Breakout', counter: false, stop: Math.min(hi - 0.5 * A, b.low - 0.1 * A), fam: 'research' });
+    if (volOk && prev.close <= lo - 0.25 * A1 && b.close < lo && b.high < lo + 0.25 * A) out.push({ dir: -1, name: 'Confirmed Breakout', counter: false, stop: Math.max(lo + 0.5 * A, b.high + 0.1 * A), fam: 'research' });
+  }
+  // (3) Range Fade (ADX): Vol 4 mean reversion — only when ADX < 20 (no trend), price stretched 2 SD from its 20-bar mean, then turns back
+  if (adx < 20) {
+    let sm = 0, sq = 0; for (let j = i - 20; j < i; j++) { sm += bars[j].close; sq += bars[j].close ** 2; }
+    const mu = sm / 20, sd = Math.sqrt(Math.max(0, sq / 20 - mu * mu)), z = sd ? (prev.close - mu) / sd : 0;
+    if (z <= -2 && b.close > b.open && b.close > prev.close) out.push({ dir: 1, name: 'Range Fade (ADX)', counter: true, stop: Math.min(prev.low, b.low) - 0.3 * A, fam: 'research' });
+    if (z >= 2 && b.close < b.open && b.close < prev.close) out.push({ dir: -1, name: 'Range Fade (ADX)', counter: true, stop: Math.max(prev.high, b.high) + 0.3 * A, fam: 'research' });
+  }
+  // (4) Random entry: the research's null model — random side, 1.5 ATR stop. A strategy only has an edge if it beats this after fees.
+  if (Math.random() < 0.03) { const dir = Math.random() < 0.5 ? 1 : -1; out.push({ dir, name: BASELINE_SETUP, counter: false, stop: b.close - dir * 1.5 * A, fam: 'baseline' }); }
   return out;
 }
 
@@ -744,6 +839,7 @@ function ensureAccounts() {
   if (!A.brain) A.brain = newAccount('brain', 'Brain', 'Confidence-sized, learns weekly, guards on');
   if (!A.aggressive) A.aggressive = newAccount('aggressive', 'Aggressive', 'Your style: up to 20% risk, max leverage, every signal');
   if (!A.flat) A.flat = newAccount('flat', 'Every signal 1%', 'Baseline: 1% risk on every signal');
+  if (!A.research) A.research = newAccount('research', 'Research', 'Research strategies only: 1% risk, ≤3× leverage, 5-of-7 confluence, daily −3% / weekly −6% stops, drawdown brakes');
   if (learn.weights.chal && !A.challenger) A.challenger = newAccount('challenger', 'Challenger', 'Brain with newly learned weights — promoted if it beats Brain');
   if (!learn.weights.chal && A.challenger) delete A.challenger;
 }
@@ -874,9 +970,14 @@ const tierOf = (score) => TIERS.find(t => score >= t.min);
 function sizeFor(a, s, m, entry) {
   const f = fees(s.coin), sd = Math.abs(entry - s.stop) / entry, eq = equityOf(a), free = a.cash - marginUsed(a);
   const maxLev = m.maxLev || 10, liqCap = levCapForLiq(sd, maxLev);
-  if (a.positions.some(p => p.coin === s.coin)) return { skip: 'already in this market' };
+  const twin = (c) => { const x = M.get(c); return (x && x.src) || c; };
+  if (a.positions.some(p => twin(p.coin) === twin(s.coin))) return { skip: 'already in this market' };
   const bo = blackoutNow(); if (bo) return { skip: 'event blackout: ' + (bo.why || 'no new trades') };
   if (marketClosed(s.kind, s.coin, now())) return { skip: 'real market closed (stocks/commodities)' };
+  const fam = famOf(s.setup);
+  if (fam === 'baseline') return { skip: 'baseline (research only)', silent: true };
+  if ((a.id === 'research') !== (fam === 'research')) return { skip: 'other strategy family', silent: true };
+  if (a.id === 'research') return sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev);
   let riskUsd, lev, tier = null;
   if (a.id === 'flat') { riskUsd = eq * 0.01; lev = 1; }
   else if (a.id === 'aggressive') { riskUsd = eq * (2 + (s.score / 100) * (cfg.aggressive.maxRiskPct - 2)) / 100; lev = maxLev; }
@@ -912,8 +1013,36 @@ function sizeFor(a, s, m, entry) {
   riskUsd = notional * (sd + 2 * f.taker);
   return { riskUsd, lev, notional, margin: notional / lev, tier, liq: Engine.liqPrice(entry, s.dir, lev, maxLev) };
 }
+// Research account: the research's risk rules for a $500 account (Vol 4/5)
+function sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev) {
+  const R = cfg.research;
+  if (s.score < 0) return { skip: 'bad score' };
+  const feeShare = 2 * f.taker / Math.max(1e-9, sd);
+  if (feeShare > R.maxFeeShare) return { skip: `fees would eat ${Math.round(feeShare * 100)}% of the risk (research max ${R.maxFeeShare * 100}%)` };
+  const ok = (s.checks || []).filter(c => c.startsWith('✓')).length, total = (s.checks || []).length;
+  if (ok < Math.min(5, total - 1)) return { skip: `confluence ${ok}/${total} (research needs 5 of 7)` };
+  if (s.checks.some(c => c.startsWith('✗') && /AGAINST/.test(c))) return { skip: 'higher timeframe against (research: no trade on conflict)' };
+  const c = COMBO.get(comboKey(s));
+  if (c && c.n >= 100) { const mu = c.sum / c.n, sdv = Math.sqrt(Math.max(1e-9, c.sum2 / c.n - mu * mu)); if (mu + 1.96 * sdv / Math.sqrt(c.n) < 0) return { skip: 'setup proven to lose after 100+ trades' }; }
+  if (now() < (a.pausedUntil || 0)) return { skip: 'drawdown pause' };
+  const dd = (a.peak - eq) / a.peak;
+  if (dd >= R.ddPausePct / 100) { a.pausedUntil = now() + 3 * DAY; a.peak = eq; note('Risk', `Research account fell ${R.ddPausePct}% from its peak — paused 3 days (research rule).`); return { skip: 'drawdown pause' }; }
+  if (eq <= a.dayEq * (1 - R.dailyLossPct / 100)) return { skip: `daily loss limit −${R.dailyLossPct}%` };
+  if (eq <= (a.weekEq || a.start) * (1 - R.weeklyLossPct / 100)) return { skip: `weekly loss limit −${R.weeklyLossPct}%` };
+  if (a.positions.length >= R.maxOpen) return { skip: 'max open positions' };
+  let riskUsd = eq * R.riskPct / 100 * (dd >= R.ddHalvePct / 100 ? 0.5 : 1);
+  const open = a.positions.reduce((x, p) => x + p.riskUsd * p.left, 0);
+  if (open + riskUsd > eq * R.maxOpenRiskPct / 100) return { skip: `total open risk above ${R.maxOpenRiskPct}%` };
+  const notional = riskUsd / (sd + 2 * f.taker);
+  // liquidation must sit at least 2× the stop distance away → leverage ≤ ~1/(2·stop%) and never above the research cap
+  const lev = Math.max(1, Math.min(R.maxLev, maxLev, Math.floor(1 / (2.2 * sd))));
+  if (notional / lev > Math.max(0, free) * 0.9) return { skip: 'not enough free margin' };
+  if (notional < (s.venue === 'binance' ? 5 : 10)) return { skip: 'size below exchange minimum' };
+  return { riskUsd: notional * (sd + 2 * f.taker), lev, notional, margin: notional / lev, tier: { name: 'Research 1%', explore: false, mult: 1 }, liq: Engine.liqPrice(entry, s.dir, lev, maxLev) };
+}
 function openPosition(a, s, m, entry, fillT) {
   const z = sizeFor(a, s, m, entry);
+  if (z.skip && z.silent) return { skip: z.skip };
   if (z.skip) { const k = z.skip.split(' (')[0].split(':')[0].replace(/score \d+ below \d+/, 'score too low'); a.skips[k] = (a.skips[k] || 0) + 1; return { skip: z.skip }; }
   const rule = a.id === 'flat' || a.id === 'aggressive' ? 'std' : exitFor(s);
   const tr = newTracker(s, rule, entry, fillT);
@@ -942,6 +1071,7 @@ function closePosition(a, p, t) {
     exit: p.tr.fills.length ? p.tr.fills[p.tr.fills.length - 1].px : null, reason: p.liquidated ? 'LIQUIDATED' : p.tr.reason, exitRule: p.exitRule, lev: p.lev, riskUsd: p.riskUsd, notional: p.notional,
     pnl, r, fees: entryFee + (p.exitFees || 0), funding: p.fundingUsd, openT: p.openT, closeT: t, mfe: p.tr.maxFav, mae: p.tr.minFav, why: p.reason, balance: a.cash };
   a.closed.unshift(c); if (a.closed.length > 300) a.closed.pop();
+  addDaily(a, c);
   fs.appendFileSync(path.join(DIR, `trades-${a.id}.jsonl`), JSON.stringify(c) + '\n');
   saveReplay(c);
   events.push({ type: 'close', acct: a.id, c });
@@ -954,11 +1084,13 @@ function saveReplay(c) {
     fs.writeFileSync(path.join(REPLAY_DIR, c.id + '.json'), JSON.stringify({ trade: c, bars: sl.map(b => [b.timestamp, b.open, b.high, b.low, b.close, b.volume]) }));
   } catch (e) { }
 }
+function istWeek(t) { const d = new Date(t + 330 * MIN), dow = (d.getUTCDay() + 6) % 7; return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - dow)).toISOString().slice(0, 10); }
 function markAccounts() {
   const t = now(), day = istDay(t);
   for (const a of Object.values(ST.accounts)) {
     const eq = equityOf(a);
     if (a.day !== day) { a.day = day; a.dayEq = eq; }
+    const wk = istWeek(t); if (a.week !== wk) { a.week = wk; a.weekEq = eq; }
     a.peak = Math.max(a.peak, eq); a.maxDD = Math.max(a.maxDD, (a.peak - eq) / a.peak);
     const last = a.curve[a.curve.length - 1];
     if (last && t < last[0]) a.curve = [[t, +eq.toFixed(2)]];
@@ -981,7 +1113,7 @@ function makeSignal(m, tf, raw, bars, S, ci, ctx) {
     tp1: bars[ci].close + g.dir * 1.5 * Math.abs(bars[ci].close - g.stop), tp2: bars[ci].close + g.dir * 3 * Math.abs(bars[ci].close - g.stop),
     checks: g.checks.map(c => (c.ok === true ? '✓ ' : c.ok === false ? '✗ ' : '• ') + c.t), htf: g.htf, htf2: htfAtFor(m, HTF2[tf], tf)(bars[ci].timestamp), ltf: g.ltf,
     riskAtr: Math.abs(bars[ci].close - g.stop) / S.atr[ci], reg: regimeAt(bars, S, ci, bars[ci].timestamp + ms), t: bars[ci].timestamp + ms, status: 'pending', maxLev: m.maxLev };
-  s.checksRaw = g.checks;
+  s.checksRaw = g.checks; s.fam = famOf(s.setup);
   s.x = features({ ...s, checks: g.checks }, m);
   s.score = scoreWith(learn.weights.champ, s.x);
   s.scoreC = learn.weights.chal ? scoreWith(learn.weights.chal, s.x) : null;
@@ -1020,7 +1152,7 @@ function onTrackersDone(res) {
   const fs0 = feeStats[s.style] || (feeStats[s.style] = { n: 0, sum: 0 }); fs0.n++; fs0.sum += r.feeR;
   const line = JSON.stringify(r) + '\n', day = new Date(r.t).toISOString().slice(0, 10);
   fs.appendFileSync(path.join(REC_DIR, `rec-${day}.jsonl`), line);                       // every record (edge stats)
-  if (Math.random() < (SAMPLE[s.tf] ?? 1)) fs.appendFileSync(path.join(REC_DIR, `learn-${day}.jsonl`), line); // sampled set for weekly learning
+  if (s.fam !== 'baseline' && Math.random() < (SAMPLE[s.tf] ?? 1)) fs.appendFileSync(path.join(REC_DIR, `learn-${day}.jsonl`), line); // sampled set for weekly learning
   addRecordStats(r); researchCount++;
   const sig = SIGS.find(x => x.id === s.id); if (sig) sig.result = out;
 }
@@ -1245,6 +1377,21 @@ function perf(list) {
   for (const c of list) { if (c.pnl > 0) { w++; gw += c.pnl; } else gl += -c.pnl; sr += c.r || 0; }
   return { n: list.length, win: list.length ? +(w / list.length).toFixed(3) : null, avgR: list.length ? +(sr / list.length).toFixed(3) : null, pf: gl > 0 ? +(gw / gl).toFixed(2) : (gw > 0 ? 99 : null), pnl: +list.reduce((x, c) => x + c.pnl, 0).toFixed(2) };
 }
+// Daily P&L per account (IST days) — kept as a running tally so it covers every trade, not just the last 300.
+function addDaily(a, c) { const d = istDay(c.closeT), x = (a.daily = a.daily || {})[d] || (a.daily[d] = { n: 0, w: 0, pnl: 0, r: 0 }); x.n++; if (c.pnl > 0) x.w++; x.pnl = +(x.pnl + c.pnl).toFixed(4); x.r = +(x.r + (c.r || 0)).toFixed(4); }
+function ensureDaily(a) {
+  if (a.dailyBuilt) return; a.daily = {};
+  try { const f = path.join(DIR, `trades-${a.id}.jsonl`); if (fs.existsSync(f)) for (const ln of fs.readFileSync(f, 'utf8').split('\n')) { if (!ln.trim()) continue; try { addDaily(a, JSON.parse(ln)); } catch (e) {} } } catch (e) {}
+  a.dailyBuilt = true;
+}
+function periodPnl(a) {
+  ensureDaily(a);
+  const t = new Date(now() + 330 * MIN), day = t.toISOString().slice(0, 10), dow = (t.getUTCDay() + 6) % 7;
+  const wk = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - dow)).toISOString().slice(0, 10), mo = day.slice(0, 7);
+  const sum = (f) => { const o = { n: 0, w: 0, pnl: 0, r: 0 }; for (const [d, x] of Object.entries(a.daily)) if (f(d)) { o.n += x.n; o.w += x.w; o.pnl += x.pnl; o.r += x.r; } o.pnl = +o.pnl.toFixed(2); o.r = +o.r.toFixed(2); return o; };
+  const days = Object.keys(a.daily).sort().slice(-60);
+  return { today: sum(d => d === day), week: sum(d => d >= wk), month: sum(d => d.startsWith(mo)), all: sum(() => true), daily: days.map(d => ({ d, ...a.daily[d], pnl: +a.daily[d].pnl.toFixed(2) })) };
+}
 function acctSummary(a, curvePts = 120) {
   const eq = equityOf(a), today = a.closed.filter(c => istDay(c.closeT) === istDay(now()));
   const step = Math.max(1, Math.ceil(a.curve.length / curvePts));
@@ -1254,12 +1401,13 @@ function acctSummary(a, curvePts = 120) {
     skips: a.skips, expectancyR: a.n ? +(a.sumR / a.n).toFixed(3) : null, profitFactor: perf(a.closed).pf, pausedUntil: a.pausedUntil || 0,
     byVenue: { pump: perf(a.closed.filter(c => (c.venue || 'pump') === 'pump')), binance: perf(a.closed.filter(c => c.venue === 'binance')) },
     gate: { need: '200+ trades, positive expectancy, profit factor ≥ 1.2, max drawdown < 20%', pass: a.n >= 200 && a.sumR / a.n > 0 && (perf(a.closed).pf || 0) >= 1.2 && a.maxDD < 0.2 },
+    periods: periodPnl(a),
     curve: a.curve.filter((_, i) => i % step === 0 || i === a.curve.length - 1) };
 }
 function sigOut(s) {
   const last = lastPx(s.coin);
   return { ...s, x: undefined, last, movedR: s.entry && last != null ? (last - s.entry) * s.dir / s.R : null, proven: s.combo.status === 'ON' && s.score >= 60,
-    brain: s.taken && s.taken.brain, live: s.status === 'filled' && ST.trackers.some(r => r.meta.id === s.id) };
+    brain: s.taken && s.taken.brain, research: s.taken && s.taken.research, live: s.status === 'filled' && ST.trackers.some(r => r.meta.id === s.id) };
 }
 function labJson() {
   const combos = [...COMBO.values()].map(c => {
@@ -1271,9 +1419,29 @@ function labJson() {
   for (const c of combos) for (const [map, k] of [[bySetup, c.setup], [byStyle, c.style], [byKind, c.kind]]) { const x = map[k] || (map[k] = { n: 0, sum: 0, w: 0 }); x.n += c.n; x.sum += c.avg * c.n; x.w += c.win * c.n; }
   const fold = (m) => Object.entries(m).map(([k, x]) => ({ key: k, n: x.n, avg: x.sum / x.n, win: x.w / x.n })).sort((a, b) => b.avg - a.avg);
   const moods = [...REG.entries()].filter(([, g]) => g.n >= 20 && g.sum / g.n < -0.1).map(([k, g]) => { const [setup, tf, kind, trend, vol, session] = k.split('|'); return { setup, tf, kind, trend, vol, session, n: g.n, avg: g.sum / g.n }; }).sort((a, b) => a.avg - b.avg).slice(0, 40);
-  return { research: researchCount, openResearch: ST.trackers.length, combos, bySetup: fold(bySetup), byStyle: fold(byStyle), byKind: fold(byKind), rules: RULE_LABEL, blockedMoods: moods, feeR: feeStats };
+  return { research: researchCount, openResearch: ST.trackers.length, families: familyStats(), combos, bySetup: fold(bySetup), byStyle: fold(byStyle), byKind: fold(byKind), rules: RULE_LABEL, blockedMoods: moods, feeR: feeStats };
 }
 const feeStats = {};
+// Proof: after-fee result per strategy family with a 95% confidence range, compared to random entries.
+function familyStats() {
+  const F = {};
+  for (const c of COMBO.values()) {
+    const fam = famOf(c.setup);
+    for (const key of [fam, fam + '|' + STYLE[c.tf], fam + '|' + c.kind]) { const x = F[key] || (F[key] = { n: 0, sum: 0, sum2: 0, w: 0 }); x.n += c.n; x.sum += c.sum; x.sum2 += c.sum2; x.w += c.w; }
+  }
+  const out = {};
+  for (const [k, x] of Object.entries(F)) {
+    const mu = x.n ? x.sum / x.n : 0, sd = x.n > 1 ? Math.sqrt(Math.max(0, x.sum2 / x.n - mu * mu)) : 0, h = x.n ? 1.96 * sd / Math.sqrt(x.n) : 0;
+    out[k] = { n: x.n, avg: +mu.toFixed(3), win: x.n ? +(x.w / x.n).toFixed(3) : null, lo: +(mu - h).toFixed(3), hi: +(mu + h).toFixed(3) };
+  }
+  const base = out.baseline;
+  for (const [k, o] of Object.entries(out)) {
+    const b = k.includes('|') ? out['baseline|' + k.split('|')[1]] : base;
+    o.vsRandom = b && b.n >= 30 ? +(o.avg - b.avg).toFixed(3) : null;
+    o.verdict = o.n < 100 ? 'not enough trades yet' : o.lo > 0 ? (o.vsRandom == null || o.vsRandom > 0 ? 'PROFITABLE (proven)' : 'positive, but no better than random') : o.hi < 0 ? 'LOSING (proven)' : 'unclear — keep testing';
+  }
+  return out;
+}
 function learningJson() {
   const wl = (W) => W ? FEATS.map(f => ({ key: f, label: FEAT_LABEL[f], w: W[f] || 0 })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)) : null;
   return { lastRun: learn.lastRun, changes: learn.changes.slice(0, 80), rules: learn.rules, champ: wl(learn.weights.champ), chal: wl(learn.weights.chal), chalBirth: learn.chalBirth,
@@ -1296,7 +1464,7 @@ function startHttp() {
       if (p === '/' ) return send(200, `<meta name=viewport content="width=device-width"><body style="background:#0b0e13;color:#e9edf3;font:15px system-ui;padding:20px">Perps Shadow brain v${VERSION} is running. Open the app and paste this server address + key in Settings.</body>`, 'text/html; charset=utf-8');
       if (p === '/api/summary') return send(200, summaryJson(+(u.searchParams.get('pts') || 120)));
       if (p === '/api/signals') {
-        let list = SIGS.slice().reverse(); const f = u.searchParams.get('filter'), k = u.searchParams.get('kind');
+        let list = SIGS.filter(s => s.fam !== 'baseline').reverse(); const f = u.searchParams.get('filter'), k = u.searchParams.get('kind');
         if (f === 'proven') list = list.filter(s => s.combo.status === 'ON' && s.score >= 60);
         if (k) list = list.filter(s => s.kind === k);
         return send(200, list.slice(0, +(u.searchParams.get('limit') || 80)).map(sigOut));
@@ -1349,7 +1517,7 @@ function writeStatic() {   // JSON files the app reads straight from GitHub when
   const dir = path.join(DIR, 'api'); fs.mkdirSync(dir, { recursive: true });
   const w = (n, v) => fs.writeFileSync(path.join(dir, n), typeof v === 'string' ? v : JSON.stringify(v));
   w('summary.json', { ...summaryJson(120), venues: venueStatus, review: weeklyReview() });
-  const sigs = SIGS.slice().reverse();
+  const sigs = SIGS.filter(s => s.fam !== 'baseline').reverse();
   for (const [fk, fn] of [['all', () => true], ['proven', s => s.combo.status === 'ON' && s.score >= 60]]) for (const kind of ['', 'crypto', 'tradfi'])
     w(`signals_${fk}${kind ? '_' + kind : ''}.json`, sigs.filter(fn).filter(s => !kind || s.kind === kind).slice(0, fk === 'all' && !kind ? 250 : 80).map(sigOut));
   for (const a of Object.values(ST.accounts)) {
@@ -1496,7 +1664,7 @@ async function aiReviewSignals(budgetMs = 150000) {
   const left = Math.max(0, cfg.aiDailyMax - ST.aiDay.n);
   if (!left) { if (!ST.aiDay.capped) { ST.aiDay.capped = true; log(`AI: daily cap of ${cfg.aiDailyMax} reached — resumes tomorrow (IST)`); } return; }
   if (ST.aiDay.blockedUntil && now() < ST.aiDay.blockedUntil) return;     // key/credit problem: retry every 30 min, not every run
-  const todo = SIGS.filter(s => !s.ai && (s.aiTries || 0) < 2 && now() - s.t < 45 * MIN).sort((a, b) => b.t - a.t).slice(0, Math.min(left, cfg.aiMaxPerRun));
+  const todo = SIGS.filter(s => s.fam !== 'baseline' && !s.ai && (s.aiTries || 0) < 2 && now() - s.t < 45 * MIN).sort((a, b) => b.t - a.t).slice(0, Math.min(left, cfg.aiMaxPerRun));
   if (!todo.length) return;
   const T0 = Date.now(); let i = 0, ok = 0, fail = 0, stop = false;
   const worker = async () => {
