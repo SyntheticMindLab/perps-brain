@@ -491,7 +491,7 @@ async function bget(p) {
       const viaFutures = BIN_MODE === 'futures';
       const r = await fetch(viaFutures ? BINANCE + p : BINANCE_SPOT + spotPath(p), { signal: ctl.signal }); clearTimeout(to);
       if (r.status === 429 || r.status === 418) { await sleep(5000 * (attempt + 1)); if (attempt < 4) continue; }
-      if ((r.status === 451 || r.status === 403) && viaFutures) { if (BIN_MODE === 'futures') { BIN_MODE = 'spot'; log('Binance Futures blocks this server (HTTP ' + r.status + ') — using Binance public spot prices instead'); } attempt = -1; continue; }
+      if ((r.status === 451 || r.status === 403) && viaFutures) throw new Error('Binance blocks this server location (HTTP ' + r.status + ')');   // spot mirror lists coins with no perp, so use Hyperliquid twins instead
       if (r.status === 451 || r.status === 403) throw new Error('Binance blocks this server location (HTTP ' + r.status + ')');
       if (!r.ok) throw new Error('Binance HTTP ' + r.status);
       return await r.json();
