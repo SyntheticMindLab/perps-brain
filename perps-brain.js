@@ -355,9 +355,9 @@ const DEFAULTS = {
   research: { riskPct: 1, maxLev: 3, maxFeeShare: 0.1, dailyLossPct: 3, weeklyLossPct: 6, ddHalvePct: 10, ddPausePct: 20, maxOpen: 4, maxOpenRiskPct: 5 },
   venues: ['pump', 'binance'], binanceMax: 40, binFeeTaker: 0.05, binFeeMaker: 0.02,   // Binance USDT-M futures, regular tier (BNB discount makes it lower)
   dexes: ['core', 'xyz'], maxMarkets: 400, bars: 300,
-  openrouterKey: '', openrouterModel: 'openrouter/auto',
+  openrouterKey: '', openrouterModel: 'openrouter/free',
   // AI second opinion on every signal (advice only — never changes a trade). Cheap, fast model; daily cap keeps the bill bounded.
-  aiSignals: true, aiSignalModel: 'deepseek/deepseek-v4-flash', aiDailyMax: 6000, aiMaxPerRun: 150, aiConcurrency: 6,
+  aiSignals: true, aiSignalModel: 'openrouter/free', aiDailyMax: 45, aiMaxPerRun: 3, aiConcurrency: 1,
   telegramToken: '', telegramChatId: '',
   brain: { maxOpen: 12, dailyLossPct: 6, cooldownLosses: 3, cooldownMin: 60, sameSideRiskPct: 8, minScore: 40, ddBreakPct: 15, maxSameSide: 5,
     maxFeeShare: 0.2,          // skip when round-trip fees would eat more than 20% of the risk (fees were ~0.78R per scalp)
@@ -1638,7 +1638,7 @@ async function aiOpinion(s) {
     { role: 'system', content: 'You are an experienced perps trader giving a calibrated second opinion on ONE setup from a rule-based bot. Judge only from the facts given; do not invent news. Estimate pWin = probability price reaches TP1 (1.5R) before the stop. The trade is worth taking when pWin*1.5 - (1-pWin) - feesAsShareOfRisk > 0.05. Use setupTrackRecord (n, mean R after fees) as the base rate and adjust for trend alignment, higher-timeframe trend, BTC direction, funding crowding, stop size vs ATR, and how stretched price is. Verdicts: "take" = positive expectancy now; "wait" = good idea but poor entry/timing (e.g. chasing, stop inside noise); "skip" = negative expectancy. Do not default to skip — say take when the numbers support it. Reply with JSON only: {"verdict":"take"|"skip"|"wait","pWin":0-1,"confidence":0-100,"reason":"max 30 words, plain English","risks":["max 3 short risks"]}.' },
     { role: 'user', content: JSON.stringify(facts) },
   ];
-  const body = { model: cfg.aiSignalModel, messages, max_tokens: 400, temperature: 0.2, reasoning: { enabled: false }, response_format: { type: 'json_object' } };
+  const body = { model: cfg.aiSignalModel, messages, max_tokens: 1500, temperature: 0.2, reasoning: { enabled: false }, response_format: { type: 'json_object' } };
   const call = async (b) => {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 45000);
     try {
@@ -1671,7 +1671,7 @@ async function aiReviewSignals(budgetMs = 150000) {
     while (!stop && i < todo.length && Date.now() - T0 < budgetMs) {
       const s = todo[i++];
       try { s.ai = await aiOpinion(s); ST.aiv[s.id] = { v: s.ai.v, c: s.ai.c, t: s.t }; ST.aiDay.n++; ST.aiDay.cost += s.ai.cost || 0; ok++; }
-      catch (e) { s.aiTries = (s.aiTries || 0) + 1; ST.aiDay.fail++; fail++; ST.aiDay.lastErr = String(e.message || e).slice(0, 160); if (e.status === 401 || e.status === 402) { stop = true; log('AI:', e.message, '— check the OpenRouter key / credits'); } }
+      catch (e) { s.aiTries = (s.aiTries || 0) + 1; ST.aiDay.fail++; fail++; ST.aiDay.lastErr = String(e.message || e).slice(0, 160); if (e.status === 401 || e.status === 402 || e.status === 429) { stop = true; log('AI:', e.message, '— check the OpenRouter key / credits'); } }
     }
   };
   await Promise.all(Array.from({ length: cfg.aiConcurrency }, worker));
