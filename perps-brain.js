@@ -977,8 +977,9 @@ function marginUsed(a) { return a.positions.reduce((s, p) => s + p.margin * p.le
 function levCapForLiq(sd, maxLev) { return Math.max(1, Math.floor(1 / (2 * sd + 1 / (2 * maxLev)))); } // liquidation ≥ 2× stop distance away
 const TIERS = [{ min: 90, name: 'Max', risk: 4, lev: [25, 40] }, { min: 75, name: 'High', risk: 2, lev: [10, 20] }, { min: 60, name: 'Medium', risk: 1, lev: [5, 10] }, { min: 0, name: 'Low', risk: 0.5, lev: [3, 5] }];
 const tierOf = (score) => TIERS.find(t => score >= t.min);
+const rmode = (id) => id === 'research' ? 'only' : ((ST.researchMode || {})[id] || ((ST.researchOn || {})[id] ? 'only' : 'own'));   // own | only | both
 function sizeFor(a, s, m, entry) {
-  const f = fees(s.coin), sd = Math.abs(entry - s.stop) / entry, eq = equityOf(a), free = a.cash - marginUsed(a);
+  const f = fees(s.coin), sd = Math.abs(entry - s.stop) / entry, eq = equityOf(a); let free = a.cash - marginUsed(a);
   const maxLev = m.maxLev || 10, liqCap = levCapForLiq(sd, maxLev);
   const twin = (c) => { const x = M.get(c); return (x && x.src) || c; };
   if (a.positions.some(p => twin(p.coin) === twin(s.coin))) return { skip: 'already in this market' };
@@ -986,11 +987,14 @@ function sizeFor(a, s, m, entry) {
   if (marketClosed(s.kind, s.coin, now())) return { skip: 'real market closed (stocks/commodities)' };
   const fam = famOf(s.setup);
   if (fam === 'baseline') return { skip: 'baseline (research only)', silent: true };
-  if ((a.id === 'research' || (ST.researchOn || {})[a.id]) !== (fam === 'research')) return { skip: 'other strategy family', silent: true };   // research-only mode: trades research calls and nothing else
+  const rm = rmode(a.id);   // research-call switch: own = only own signals · only = only research calls · both = run side by side
+  if ((rm === 'only' && fam !== 'research') || (rm === 'own' && fam === 'research' && a.id !== 'research')) return { skip: 'other strategy family', silent: true };
   if (a.id === 'research') return sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev);
   // Research-only mode: size the call exactly like the Research account does (1% risk, low leverage, 5-of-7 confluence), counting only research positions
   // and ignoring this account's own drawdown/loss brakes (on a copy, so nothing leaks into its own-signals mode).
-  if ((ST.researchOn || {})[a.id]) return sizeResearch({ ...a, pausedUntil: 0, peak: eq, dayEq: eq, weekEq: eq, positions: a.positions.filter(p => famOf(p.setup) === 'research') }, s, m, entry, f, sd, eq, free, maxLev);
+  if (a.id !== 'research' && fam === 'research') return sizeResearch({ ...a, pausedUntil: 0, peak: eq, dayEq: eq, weekEq: eq, positions: a.positions.filter(p => famOf(p.setup) === 'research') }, s, m, entry, f, sd, eq, free, maxLev);
+  // Both mode: own trades may not eat the slice reserved for research calls (25% of equity, minus what research already uses)
+  if (rm === 'both') free = Math.max(0, free - Math.max(0, 0.25 * eq - marginUsed({ positions: a.positions.filter(p => famOf(p.setup) === 'research') })));
   let riskUsd, lev, tier = null;
   if (a.id === 'flat') { riskUsd = eq * 0.01; lev = 1; }
   else if (a.id === 'aggressive') { riskUsd = eq * (2 + (s.score / 100) * (cfg.aggressive.maxRiskPct - 2)) / 100; lev = maxLev; }
@@ -1413,7 +1417,7 @@ function periodPnl(a) {
 function acctSummary(a, curvePts = 120) {
   const eq = equityOf(a), today = a.closed.filter(c => istDay(c.closeT) === istDay(now()));
   const step = Math.max(1, Math.ceil(a.curve.length / curvePts));
-  return { researchOn: !!(ST.researchOn || {})[a.id], modes: a.id === 'research' ? null : modeStatsOf(a), modeLog: (ST.modeLog || []).filter(x => x.acct === a.id).slice(-5), id: a.id, name: a.name, desc: a.desc, start: a.start, equity: +eq.toFixed(2), cash: +a.cash.toFixed(2), retPct: +((eq - a.start) / a.start * 100).toFixed(2),
+  return { researchMode: rmode(a.id), researchOn: rmode(a.id) === 'only', modes: a.id === 'research' ? null : modeStatsOf(a), modeLog: (ST.modeLog || []).filter(x => x.acct === a.id).slice(-5), id: a.id, name: a.name, desc: a.desc, start: a.start, equity: +eq.toFixed(2), cash: +a.cash.toFixed(2), retPct: +((eq - a.start) / a.start * 100).toFixed(2),
     trades: a.n, winRate: a.n ? a.w / a.n : null, avgR: a.n ? a.sumR / a.n : null, pnl: +a.pnl.toFixed(2), fees: +a.fees.toFixed(2), maxDD: +(a.maxDD * 100).toFixed(1),
     open: a.positions.length, todayPnl: +today.reduce((s, c) => s + c.pnl, 0).toFixed(2), todayN: today.length, cooldownUntil: a.cooldownUntil, lossStreak: a.lossStreak,
     skips: a.skips, expectancyR: a.n ? +(a.sumR / a.n).toFixed(3) : null, profitFactor: perf(a.closed).pf, pausedUntil: a.pausedUntil || 0,
@@ -1709,7 +1713,7 @@ async function processCommands() {
     try {
       if (c.type === 'learnNow') { ST.learnRequested = { by: c.by || 'app', t: now() }; text = 'Learning will run at the end of this cycle'; }
       else if (c.type === 'toggleRule') { const r = learn.rules.find(x => x.id === c.id); if (r) { r.enabled = !!c.on; r.userSet = true; saveLearn(); text = `${c.on ? 'Turned ON' : 'Turned OFF'} avoid rule: ${r.text}`; } else text = 'Rule not found (it may have been replaced by a newer learning run)'; }
-      else if (c.type === 'researchCopy') { ST.researchOn = { ...ST.researchOn, [c.acct]: !!c.on }; ST.modeLog = [...(ST.modeLog || []), { t: now(), acct: c.acct, on: !!c.on }].slice(-100); text = `${c.acct}: ${c.on ? 'research calls ONLY (own signals paused)' : 'own signals again'}`; }
+      else if (c.type === 'researchCopy') { const md = ['own', 'only', 'both'].includes(c.mode) ? c.mode : (c.on ? 'only' : 'own'); ST.researchMode = { ...ST.researchMode, [c.acct]: md }; ST.researchOn = { ...ST.researchOn, [c.acct]: md === 'only' }; ST.modeLog = [...(ST.modeLog || []), { t: now(), acct: c.acct, mode: md }].slice(-100); text = `${c.acct}: ${md === 'only' ? 'research calls ONLY' : md === 'both' ? 'BOTH — own signals and research calls side by side' : 'own signals only'}`; }
       else if (c.type === 'reviewNow') { ST.reviewRequested = { by: c.by || 'app', t: now() }; text = 'Coach note will be written at the end of this cycle'; }
       else text = 'Unknown command ' + c.type;
     } catch (e) { text = 'Command failed: ' + e.message; }
