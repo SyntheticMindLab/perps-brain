@@ -2840,7 +2840,8 @@ async function renderLab() {
         ${sparkSvg(a.curve, a.start)}
         <div class="g3"><div><span>Trades</span><b>${a.trades}</b></div><div><span>Win rate</span><b>${a.winRate != null ? Math.round(a.winRate * 100) + '%' : '--'}</b></div><div><span>Avg</span><b class="${cls(a.avgR)}">${a.avgR != null ? fr(a.avgR) : '--'}</b></div>
           <div><span>Worst drop</span><b class="down">−${a.maxDD}%</b></div><div><span>Fees paid</span><b>$${a.fees.toFixed(2)}</b></div><div><span>Open now</span><b>${a.open}</b></div></div>
-        ${a.skips && Object.keys(a.skips).length ? `<div class="small">Skipped most for: ${Object.entries(a.skips).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => esc(k) + ' (' + v + ')').join(' · ')}</div>` : ''}</div>`).join('');
+        ${a.skips && Object.keys(a.skips).length ? `<div class="small">Skipped most for: ${Object.entries(a.skips).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => esc(k) + ' (' + v + ')').join(' · ')}</div>` : ''}
+        ${a.id !== 'research' ? `<button class="btn" style="width:100%;margin-top:8px;${a.researchOn ? 'border-color:var(--up)' : ''}" onclick="UI.researchCopy('${a.id}',${!a.researchOn})">${a.researchOn ? '✔ Trading research calls ONLY — tap for own signals' : 'Own signals — tap to trade research calls only'}</button>` : ''}</div>`).join('');
     } else if (lbTab === 'edge') {
       const d = await srv('/api/lab');
       const styles = ['All', 'Scalp', 'Day', 'Swing'];
