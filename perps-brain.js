@@ -376,7 +376,10 @@ function saveCfg() { writeJsonAtomic(CFG_FILE, cfg); }
 if (!MOCK && !ONCE) saveCfg();
 cfg.timeframes = cfg.timeframes.filter(t => HTF[t]);
 if (!Array.isArray(cfg.venues) || !cfg.venues.length) cfg.venues = ['pump'];
-if (process.env.OPENROUTER_KEY) cfg.openrouterKey = process.env.OPENROUTER_KEY;      // secrets come from the environment in one-shot mode and are never written to disk
+if (process.env.OPENROUTER_KEY) cfg.openrouterKey = process.env.OPENROUTER_KEY;
+// One secret does it all: the provider is picked from the key's prefix, so swapping the key (even to another provider) needs no code change.
+const AIP = () => { const k = cfg.openrouterKey || ''; const p = k.startsWith('gsk_') ? { url: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b' } : k.startsWith('AIza') ? { url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' } : { url: 'https://openrouter.ai/api/v1', model: cfg.aiSignalModel };
+  if (process.env.AI_BASE_URL) p.url = process.env.AI_BASE_URL.replace(/\/$/, ''); if (process.env.AI_MODEL) p.model = process.env.AI_MODEL; return p; };      // secrets come from the environment in one-shot mode and are never written to disk
 if (process.env.TELEGRAM_TOKEN) cfg.telegramToken = process.env.TELEGRAM_TOKEN;
 if (process.env.TELEGRAM_CHAT_ID) cfg.telegramChatId = process.env.TELEGRAM_CHAT_ID;
 if (ONCE) { cfg.timeframes = cfg.timeframes.filter(t => t !== '1m'); cfg.maxMarkets = Math.min(cfg.maxMarkets, +(process.env.PERPS_MAX_MARKETS || 60)); }
@@ -404,7 +407,7 @@ const NYSE_HOLIDAYS = new Set(['2026-01-01', '2026-01-19', '2026-02-16', '2026-0
 const NYSE_EARLY_CLOSE = new Set(['2026-11-27', '2026-12-24', '2027-11-26']);
 const COMMODITIES = new Set(['CL', 'BRENTOIL', 'GOLD', 'SILVER', 'NATGAS', 'COPPER', 'PLATINUM', 'PALLADIUM']);
 function tradfiOpen(coin, t) {
-  const p = nyParts(t), sym = String(coin).split(':').pop(), wd = p.wd;
+  const p = nyParts(t), sym = String(coin).split(':').pop().replace(/^(TSLA|MSTR|AMZN|COIN|PLTR|HOOD|INTC|CRCL|SOXL|CRWV)USDT$/, '$1'), wd = p.wd;
   if (NYSE_HOLIDAYS.has(p.day)) return false;
   if (COMMODITIES.has(sym)) {
     if (wd === 'Sat') return false;
@@ -520,6 +523,7 @@ async function discoverBinance() {
 // Binance blocks GitHub's US servers (HTTP 451), mirror included. Fallback: the same coin's Hyperliquid perp as the price feed
 // (majors track Binance within a few hundredths of a percent), with Binance's fees, $5 minimum and leverage applied.
 const BN_TWINS = ['BTC','ETH','SOL','XRP','DOGE','BNB','ADA','SUI','LINK','AVAX','LTC','TRX','DOT','NEAR','WLD','HYPE','ENA','kPEPE','kBONK','WIF','TIA','OP','ARB','AAVE','UNI','FARTCOIN','TAO','ZEC','FIL','APT','INJ','SEI','BCH','ETC','TON','ONDO','JUP','PENGU','TRUMP','VIRTUAL','kSHIB','CRV','LDO','PUMP','XPL','ASTER','LINEA','WLFI'];
+const BN_STOCKS = ['TSLA','MSTR','AMZN','COIN','PLTR','HOOD','INTC','CRCL','SOXL','CRWV'];
 const bnSym = (hl) => (/^k[A-Z]/.test(hl) ? '1000' + hl.slice(1) : hl) + 'USDT';
 async function discoverBinanceTwins() {
   try {
@@ -527,11 +531,17 @@ async function discoverBinanceTwins() {
     const rows = [];
     meta.universe.forEach((u, i) => { if (!u.isDelisted && BN_TWINS.includes(u.name)) { const c = ctxs[i] || {}; rows.push({ hl: u.name, vol: +(c.dayNtlVlm || 0), funding: c.funding != null ? +c.funding : null, mark: +(c.markPx || 0) }); } });
     rows.sort((a, b) => b.vol - a.vol);
-    rows.slice(0, cfg.binanceMax).forEach((r, i) => {
-      const coin = 'BN:' + bnSym(r.hl), f = { src: r.hl, funding: r.funding, vol: r.vol, maxLev: BIN_LEV[bnSym(r.hl)] || (i < 15 ? 50 : 25), mark: r.mark };
+    rows.splice(cfg.binanceMax);
+    // Binance stock perps, priced from the matching Hyperliquid xyz: market
+    try {
+      const [sm, sc] = await info({ type: 'metaAndAssetCtxs', dex: 'xyz' });
+      sm.universe.forEach((u, i) => { const n = u.name.replace('xyz:', ''); if (!u.isDelisted && BN_STOCKS.includes(n)) { const c = sc[i] || {}; rows.push({ hl: 'xyz:' + n, sym: n + 'USDT', kind: 'tradfi', vol: +(c.dayNtlVlm || 0), funding: c.funding != null ? +c.funding : null, mark: +(c.markPx || 0) }); } });
+    } catch (e) { log('Binance stocks:', e.message); }
+    rows.forEach((r, i) => {
+      const sym = r.sym || bnSym(r.hl), coin = 'BN:' + sym, f = { src: r.hl, funding: r.funding, vol: r.vol, maxLev: r.kind === 'tradfi' ? 10 : BIN_LEV[sym] || (i < 15 ? 50 : 25), mark: r.mark };
       const m = M.get(coin);
       if (m) Object.assign(m, f);
-      else M.set(coin, { coin, dex: 'binance', venue: 'binance', kind: 'crypto', ...f, ready: false, bars: {}, part: {}, cur1m: null, evalT: {}, lastMsg: 0 });
+      else M.set(coin, { coin, dex: 'binance', venue: 'binance', kind: r.kind || 'crypto', ...f, ready: false, bars: {}, part: {}, cur1m: null, evalT: {}, lastMsg: 0 });
     });
     venueStatus.binance = `ok — ${Math.min(rows.length, cfg.binanceMax)} coins. Binance blocks GitHub's servers, so prices come from the same coin on Hyperliquid (within ~0.05%); Binance fees and minimums are used`;
     return Math.min(rows.length, cfg.binanceMax);
@@ -976,7 +986,7 @@ function sizeFor(a, s, m, entry) {
   if (marketClosed(s.kind, s.coin, now())) return { skip: 'real market closed (stocks/commodities)' };
   const fam = famOf(s.setup);
   if (fam === 'baseline') return { skip: 'baseline (research only)', silent: true };
-  if ((a.id === 'research') !== (fam === 'research')) return { skip: 'other strategy family', silent: true };
+  if ((a.id === 'research' || (ST.researchOn || {})[a.id]) !== (fam === 'research')) return   // research-only mode: trades research calls and nothing else { skip: 'other strategy family', silent: true };
   if (a.id === 'research') return sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev);
   let riskUsd, lev, tier = null;
   if (a.id === 'flat') { riskUsd = eq * 0.01; lev = 1; }
@@ -1357,8 +1367,8 @@ async function aiReview() {
   const prompt = `You are a blunt, experienced trading coach reviewing one week of a paper-trading bot on Hyperliquid perps (traded via Pump.fun, ~0.095% fee per side). Starting balances were $${cfg.startBalance}.
 Write a short weekly note for the owner, a non-technical trader on his phone: 1) what worked, 2) what lost money and why, 3) three specific rules to follow in real trading next week, 4) one thing the bot should test. Use plain words, $ and %, max 250 words. Do not promise profits. Data (JSON):
 ${JSON.stringify({ accounts: acc, bestCombos: combos.slice(0, 10), worstCombos: combos.slice(-10), learningChanges: learn.changes.slice(0, 12), avoidRules: learn.rules.filter(r => r.enabled).map(r => r.text), brainTradesThisWeek: wk.length, bestAndWorst: pick })}`;
-  const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${cfg.openrouterKey}`, 'content-type': 'application/json', 'x-title': 'Perps Shadow' },
-    body: JSON.stringify({ model: cfg.openrouterModel, messages: [{ role: 'user', content: prompt }], max_tokens: 700 }) });
+  const r = await fetch(AIP().url + '/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${cfg.openrouterKey}`, 'content-type': 'application/json', 'x-title': 'Perps Shadow' },
+    body: JSON.stringify({ model: AIP().model, messages: [{ role: 'user', content: prompt }], max_tokens: 700 }) });
   const j = await r.json();
   const text = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : null;
   if (!text) throw new Error(JSON.stringify(j).slice(0, 200));
@@ -1395,7 +1405,7 @@ function periodPnl(a) {
 function acctSummary(a, curvePts = 120) {
   const eq = equityOf(a), today = a.closed.filter(c => istDay(c.closeT) === istDay(now()));
   const step = Math.max(1, Math.ceil(a.curve.length / curvePts));
-  return { id: a.id, name: a.name, desc: a.desc, start: a.start, equity: +eq.toFixed(2), cash: +a.cash.toFixed(2), retPct: +((eq - a.start) / a.start * 100).toFixed(2),
+  return { researchOn: !!(ST.researchOn || {})[a.id], id: a.id, name: a.name, desc: a.desc, start: a.start, equity: +eq.toFixed(2), cash: +a.cash.toFixed(2), retPct: +((eq - a.start) / a.start * 100).toFixed(2),
     trades: a.n, winRate: a.n ? a.w / a.n : null, avgR: a.n ? a.sumR / a.n : null, pnl: +a.pnl.toFixed(2), fees: +a.fees.toFixed(2), maxDD: +(a.maxDD * 100).toFixed(1),
     open: a.positions.length, todayPnl: +today.reduce((s, c) => s + c.pnl, 0).toFixed(2), todayN: today.length, cooldownUntil: a.cooldownUntil, lossStreak: a.lossStreak,
     skips: a.skips, expectancyR: a.n ? +(a.sumR / a.n).toFixed(3) : null, profitFactor: perf(a.closed).pf, pausedUntil: a.pausedUntil || 0,
@@ -1638,17 +1648,17 @@ async function aiOpinion(s) {
     { role: 'system', content: 'You are an experienced perps trader giving a calibrated second opinion on ONE setup from a rule-based bot. Judge only from the facts given; do not invent news. Estimate pWin = probability price reaches TP1 (1.5R) before the stop. The trade is worth taking when pWin*1.5 - (1-pWin) - feesAsShareOfRisk > 0.05. Use setupTrackRecord (n, mean R after fees) as the base rate and adjust for trend alignment, higher-timeframe trend, BTC direction, funding crowding, stop size vs ATR, and how stretched price is. Verdicts: "take" = positive expectancy now; "wait" = good idea but poor entry/timing (e.g. chasing, stop inside noise); "skip" = negative expectancy. Do not default to skip — say take when the numbers support it. Reply with JSON only: {"verdict":"take"|"skip"|"wait","pWin":0-1,"confidence":0-100,"reason":"max 30 words, plain English","risks":["max 3 short risks"]}.' },
     { role: 'user', content: JSON.stringify(facts) },
   ];
-  const body = { model: cfg.aiSignalModel, messages, max_tokens: 1500, temperature: 0.2, reasoning: { enabled: false }, response_format: { type: 'json_object' } };
+  const body = { model: AIP().model, messages, max_tokens: 1500, temperature: 0.2, reasoning: { enabled: false }, response_format: { type: 'json_object' } };
   const call = async (b) => {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 45000);
     try {
-      const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal: ctl.signal, headers: { authorization: `Bearer ${cfg.openrouterKey}`, 'content-type': 'application/json', 'x-title': 'Perps Shadow' }, body: JSON.stringify(b) });
+      const r = await fetch(AIP().url + '/chat/completions', { method: 'POST', signal: ctl.signal, headers: { authorization: `Bearer ${cfg.openrouterKey}`, 'content-type': 'application/json', 'x-title': 'Perps Shadow' }, body: JSON.stringify(b) });
       const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j };
     } finally { clearTimeout(to); }
   };
   let res = await call(body);
   if (!res.ok && res.status === 400) { const b2 = { ...body }; delete b2.reasoning; delete b2.response_format; res = await call(b2); }   // model without those options
-  if (!res.ok) { const e = new Error(`OpenRouter ${res.status}: ${(res.j.error && res.j.error.message) || ''}`.slice(0, 160)); e.status = res.status; throw e; }
+  if (!res.ok) { const e = new Error(`AI ${res.status}: ${(res.j.error && res.j.error.message) || ''}`.slice(0, 160)); e.status = res.status; throw e; }
   const txt = (res.j.choices && res.j.choices[0] && res.j.choices[0].message && res.j.choices[0].message.content) || '';
   const m = txt.match(/\{[\s\S]*\}/); if (!m) throw new Error('no JSON in reply');
   const o = JSON.parse(m[0]), v = String(o.verdict || '').toLowerCase();
@@ -1659,6 +1669,8 @@ async function aiOpinion(s) {
 async function aiReviewSignals(budgetMs = 150000) {
   if (!cfg.openrouterKey || !cfg.aiSignals || MOCK) return;
   const day = istDay(now()); if (!ST.aiDay || ST.aiDay.day !== day) ST.aiDay = { day, n: 0, fail: 0, cost: 0 };
+  const fp = require('crypto').createHash('sha1').update(cfg.openrouterKey).digest('hex').slice(0, 10);
+  if (ST.aiKeyFp !== fp) { if (ST.aiKeyFp) log('AI: new key detected — pause, counters and retries reset'); ST.aiKeyFp = fp; ST.aiDay = { day, n: 0, fail: 0, cost: 0 }; for (const x of SIGS) if (x.aiTries) x.aiTries = 0; }
   ST.aiv = ST.aiv || {};
   for (const [id, a] of Object.entries(ST.aiv)) if (now() - (a.t || 0) > 14 * DAY) delete ST.aiv[id];
   const left = Math.max(0, cfg.aiDailyMax - ST.aiDay.n);
@@ -1689,6 +1701,7 @@ async function processCommands() {
     try {
       if (c.type === 'learnNow') { ST.learnRequested = { by: c.by || 'app', t: now() }; text = 'Learning will run at the end of this cycle'; }
       else if (c.type === 'toggleRule') { const r = learn.rules.find(x => x.id === c.id); if (r) { r.enabled = !!c.on; r.userSet = true; saveLearn(); text = `${c.on ? 'Turned ON' : 'Turned OFF'} avoid rule: ${r.text}`; } else text = 'Rule not found (it may have been replaced by a newer learning run)'; }
+      else if (c.type === 'researchCopy') { ST.researchOn = { ...ST.researchOn, [c.acct]: !!c.on }; text = `${c.acct}: ${c.on ? 'research calls ONLY (own signals paused)' : 'own signals again'}`; }
       else if (c.type === 'reviewNow') { ST.reviewRequested = { by: c.by || 'app', t: now() }; text = 'Coach note will be written at the end of this cycle'; }
       else text = 'Unknown command ' + c.type;
     } catch (e) { text = 'Command failed: ' + e.message; }
