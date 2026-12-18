@@ -986,7 +986,7 @@ function sizeFor(a, s, m, entry) {
   if (marketClosed(s.kind, s.coin, now())) return { skip: 'real market closed (stocks/commodities)' };
   const fam = famOf(s.setup);
   if (fam === 'baseline') return { skip: 'baseline (research only)', silent: true };
-  if ((a.id === 'research' || (ST.researchOn || {})[a.id]) !== (fam === 'research')) return   // research-only mode: trades research calls and nothing else { skip: 'other strategy family', silent: true };
+  if ((a.id === 'research' || (ST.researchOn || {})[a.id]) !== (fam === 'research')) return { skip: 'other strategy family', silent: true };   // research-only mode: trades research calls and nothing else
   if (a.id === 'research') return sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev);
   let riskUsd, lev, tier = null;
   if (a.id === 'flat') { riskUsd = eq * 0.01; lev = 1; }
@@ -1388,7 +1388,10 @@ function perf(list) {
   return { n: list.length, win: list.length ? +(w / list.length).toFixed(3) : null, avgR: list.length ? +(sr / list.length).toFixed(3) : null, pf: gl > 0 ? +(gw / gl).toFixed(2) : (gw > 0 ? 99 : null), pnl: +list.reduce((x, c) => x + c.pnl, 0).toFixed(2) };
 }
 // Daily P&L per account (IST days) — kept as a running tally so it covers every trade, not just the last 300.
-function addDaily(a, c) { const d = istDay(c.closeT), x = (a.daily = a.daily || {})[d] || (a.daily[d] = { n: 0, w: 0, pnl: 0, r: 0 }); x.n++; if (c.pnl > 0) x.w++; x.pnl = +(x.pnl + c.pnl).toFixed(4); x.r = +(x.r + (c.r || 0)).toFixed(4); }
+const modeOf = (a, c) => (a.id !== 'research' && famOf(c.setup) === 'research') ? 'research' : 'own';
+function addMode(a, c) { const m = (a.modeStats = a.modeStats || {})[modeOf(a, c)] || (a.modeStats[modeOf(a, c)] = { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }); m.n++; if (c.pnl > 0) m.w++; m.pnl += c.pnl; m.r += c.r || 0; m.fees += c.fees || 0; }
+function modeStatsOf(a) { if (!a.modeStats) { a.modeStats = {}; for (const c of a.closed) addMode(a, c); } const o = {}; for (const k of ['own', 'research']) { const m = a.modeStats[k] || { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }; o[k] = { n: m.n, win: m.n ? +(m.w / m.n).toFixed(3) : null, avgR: m.n ? +(m.r / m.n).toFixed(3) : null, pnl: +m.pnl.toFixed(2), fees: +m.fees.toFixed(2) }; } return o; }
+function addDaily(a, c) { addMode(a, c); const d = istDay(c.closeT), x = (a.daily = a.daily || {})[d] || (a.daily[d] = { n: 0, w: 0, pnl: 0, r: 0 }); x.n++; if (c.pnl > 0) x.w++; x.pnl = +(x.pnl + c.pnl).toFixed(4); x.r = +(x.r + (c.r || 0)).toFixed(4); }
 function ensureDaily(a) {
   if (a.dailyBuilt) return; a.daily = {};
   try { const f = path.join(DIR, `trades-${a.id}.jsonl`); if (fs.existsSync(f)) for (const ln of fs.readFileSync(f, 'utf8').split('\n')) { if (!ln.trim()) continue; try { addDaily(a, JSON.parse(ln)); } catch (e) {} } } catch (e) {}
@@ -1405,7 +1408,7 @@ function periodPnl(a) {
 function acctSummary(a, curvePts = 120) {
   const eq = equityOf(a), today = a.closed.filter(c => istDay(c.closeT) === istDay(now()));
   const step = Math.max(1, Math.ceil(a.curve.length / curvePts));
-  return { researchOn: !!(ST.researchOn || {})[a.id], id: a.id, name: a.name, desc: a.desc, start: a.start, equity: +eq.toFixed(2), cash: +a.cash.toFixed(2), retPct: +((eq - a.start) / a.start * 100).toFixed(2),
+  return { researchOn: !!(ST.researchOn || {})[a.id], modes: a.id === 'research' ? null : modeStatsOf(a), modeLog: (ST.modeLog || []).filter(x => x.acct === a.id).slice(-5), id: a.id, name: a.name, desc: a.desc, start: a.start, equity: +eq.toFixed(2), cash: +a.cash.toFixed(2), retPct: +((eq - a.start) / a.start * 100).toFixed(2),
     trades: a.n, winRate: a.n ? a.w / a.n : null, avgR: a.n ? a.sumR / a.n : null, pnl: +a.pnl.toFixed(2), fees: +a.fees.toFixed(2), maxDD: +(a.maxDD * 100).toFixed(1),
     open: a.positions.length, todayPnl: +today.reduce((s, c) => s + c.pnl, 0).toFixed(2), todayN: today.length, cooldownUntil: a.cooldownUntil, lossStreak: a.lossStreak,
     skips: a.skips, expectancyR: a.n ? +(a.sumR / a.n).toFixed(3) : null, profitFactor: perf(a.closed).pf, pausedUntil: a.pausedUntil || 0,
@@ -1701,7 +1704,7 @@ async function processCommands() {
     try {
       if (c.type === 'learnNow') { ST.learnRequested = { by: c.by || 'app', t: now() }; text = 'Learning will run at the end of this cycle'; }
       else if (c.type === 'toggleRule') { const r = learn.rules.find(x => x.id === c.id); if (r) { r.enabled = !!c.on; r.userSet = true; saveLearn(); text = `${c.on ? 'Turned ON' : 'Turned OFF'} avoid rule: ${r.text}`; } else text = 'Rule not found (it may have been replaced by a newer learning run)'; }
-      else if (c.type === 'researchCopy') { ST.researchOn = { ...ST.researchOn, [c.acct]: !!c.on }; text = `${c.acct}: ${c.on ? 'research calls ONLY (own signals paused)' : 'own signals again'}`; }
+      else if (c.type === 'researchCopy') { ST.researchOn = { ...ST.researchOn, [c.acct]: !!c.on }; ST.modeLog = [...(ST.modeLog || []), { t: now(), acct: c.acct, on: !!c.on }].slice(-100); text = `${c.acct}: ${c.on ? 'research calls ONLY (own signals paused)' : 'own signals again'}`; }
       else if (c.type === 'reviewNow') { ST.reviewRequested = { by: c.by || 'app', t: now() }; text = 'Coach note will be written at the end of this cycle'; }
       else text = 'Unknown command ' + c.type;
     } catch (e) { text = 'Command failed: ' + e.message; }
