@@ -357,6 +357,7 @@ const DEFAULTS = {
   dexes: ['core', 'xyz'], maxMarkets: 400, bars: 300,
   openrouterKey: '', openrouterModel: 'openrouter/free',
   // AI second opinion on every signal (advice only — never changes a trade). Cheap, fast model; daily cap keeps the bill bounded.
+  noPauses: true,   // paper accounts never stop trading after losses: no drawdown pause, cooldown, daily or weekly loss limit (sizing rules and max-open stay)
   aiSignals: true, aiSignalModel: 'openrouter/free', aiDailyMax: 45, aiMaxPerRun: 3, aiConcurrency: 1,
   telegramToken: '', telegramChatId: '',
   brain: { maxOpen: 12, dailyLossPct: 6, cooldownLosses: 3, cooldownMin: 60, sameSideRiskPct: 8, minScore: 40, ddBreakPct: 15, maxSameSide: 5,
@@ -1009,11 +1010,12 @@ function sizeFor(a, s, m, entry) {
     if (B.scalpOnlyIfProven && s.style === 'Scalp' && cs.status !== 'ON') return { skip: 'scalp setup not proven after fees yet' };
     const rule = avoidRuleFor(s); if (rule) return { skip: `avoid rule: ${rule.text}` };
     const rb = regimeBad(s); if (rb) return { skip: `loses in this market mood (${(rb.sum / rb.n).toFixed(2)}R, ${rb.n} trades)` };
-    if (now() < a.cooldownUntil) return { skip: 'cooldown after losses' };
-    if (now() < (a.pausedUntil || 0)) return { skip: 'drawdown breaker pause' };
-    if (eq <= a.peak * (1 - B.ddBreakPct / 100)) { a.pausedUntil = now() + DAY; a.peak = eq; note('Risk', `Drawdown breaker: ${a.name || a.id} fell ${B.ddBreakPct}% from its peak — no new trades for 24h.`); return { skip: 'drawdown breaker pause' }; }
+    if (cfg.noPauses) a.pausedUntil = 0;
+    if (!cfg.noPauses && now() < a.cooldownUntil) return { skip: 'cooldown after losses' };
+    if (!cfg.noPauses && now() < (a.pausedUntil || 0)) return { skip: 'drawdown breaker pause' };
+    if (!cfg.noPauses && eq <= a.peak * (1 - B.ddBreakPct / 100)) { a.pausedUntil = now() + DAY; a.peak = eq; note('Risk', `Drawdown breaker: ${a.name || a.id} fell ${B.ddBreakPct}% from its peak — no new trades for 24h.`); return { skip: 'drawdown breaker pause' }; }
     if (a.positions.filter(p => p.kind === 'crypto' && s.kind === 'crypto' && p.dir === s.dir).length >= B.maxSameSide) return { skip: 'too many same-direction crypto bets (they move together)' };
-    if (eq <= a.dayEq * (1 - B.dailyLossPct / 100)) return { skip: `daily loss limit −${B.dailyLossPct}%` };
+    if (!cfg.noPauses && eq <= a.dayEq * (1 - B.dailyLossPct / 100)) return { skip: `daily loss limit −${B.dailyLossPct}%` };
     if (a.positions.length >= B.maxOpen) return { skip: 'max open positions' };
     tier = tierOf(score); riskUsd = eq * tier.risk / 100 * mult;
     const sameSide = a.positions.filter(p => p.kind === s.kind && p.dir === s.dir).reduce((x, p) => x + p.riskUsd * p.left, 0);
@@ -1041,11 +1043,12 @@ function sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev) {
   if (s.checks.some(c => c.startsWith('✗') && /AGAINST/.test(c))) return { skip: 'higher timeframe against (research: no trade on conflict)' };
   const c = COMBO.get(comboKey(s));
   if (c && c.n >= 100) { const mu = c.sum / c.n, sdv = Math.sqrt(Math.max(1e-9, c.sum2 / c.n - mu * mu)); if (mu + 1.96 * sdv / Math.sqrt(c.n) < 0) return { skip: 'setup proven to lose after 100+ trades' }; }
-  if (now() < (a.pausedUntil || 0)) return { skip: 'drawdown pause' };
+  if (cfg.noPauses) a.pausedUntil = 0;
+  if (!cfg.noPauses && now() < (a.pausedUntil || 0)) return { skip: 'drawdown pause' };
   const dd = (a.peak - eq) / a.peak;
-  if (dd >= R.ddPausePct / 100) { a.pausedUntil = now() + 3 * DAY; a.peak = eq; note('Risk', `Research account fell ${R.ddPausePct}% from its peak — paused 3 days (research rule).`); return { skip: 'drawdown pause' }; }
-  if (eq <= a.dayEq * (1 - R.dailyLossPct / 100)) return { skip: `daily loss limit −${R.dailyLossPct}%` };
-  if (eq <= (a.weekEq || a.start) * (1 - R.weeklyLossPct / 100)) return { skip: `weekly loss limit −${R.weeklyLossPct}%` };
+  if (!cfg.noPauses && dd >= R.ddPausePct / 100) { a.pausedUntil = now() + 3 * DAY; a.peak = eq; note('Risk', `Research account fell ${R.ddPausePct}% from its peak — paused 3 days (research rule).`); return { skip: 'drawdown pause' }; }
+  if (!cfg.noPauses && eq <= a.dayEq * (1 - R.dailyLossPct / 100)) return { skip: `daily loss limit −${R.dailyLossPct}%` };
+  if (!cfg.noPauses && eq <= (a.weekEq || a.start) * (1 - R.weeklyLossPct / 100)) return { skip: `weekly loss limit −${R.weeklyLossPct}%` };
   if (a.positions.length >= R.maxOpen) return { skip: 'max open positions' };
   let riskUsd = eq * R.riskPct / 100 * (dd >= R.ddHalvePct / 100 ? 0.5 : 1);
   const open = a.positions.reduce((x, p) => x + p.riskUsd * p.left, 0);
@@ -1419,8 +1422,8 @@ function acctSummary(a, curvePts = 120) {
   const step = Math.max(1, Math.ceil(a.curve.length / curvePts));
   return { researchMode: rmode(a.id), researchOn: rmode(a.id) === 'only', modes: a.id === 'research' ? null : modeStatsOf(a), modeLog: (ST.modeLog || []).filter(x => x.acct === a.id).slice(-5), id: a.id, name: a.name, desc: a.desc, start: a.start, equity: +eq.toFixed(2), cash: +a.cash.toFixed(2), retPct: +((eq - a.start) / a.start * 100).toFixed(2),
     trades: a.n, winRate: a.n ? a.w / a.n : null, avgR: a.n ? a.sumR / a.n : null, pnl: +a.pnl.toFixed(2), fees: +a.fees.toFixed(2), maxDD: +(a.maxDD * 100).toFixed(1),
-    open: a.positions.length, todayPnl: +today.reduce((s, c) => s + c.pnl, 0).toFixed(2), todayN: today.length, cooldownUntil: a.cooldownUntil, lossStreak: a.lossStreak,
-    skips: a.skips, expectancyR: a.n ? +(a.sumR / a.n).toFixed(3) : null, profitFactor: perf(a.closed).pf, pausedUntil: a.pausedUntil || 0,
+    open: a.positions.length, todayPnl: +today.reduce((s, c) => s + c.pnl, 0).toFixed(2), todayN: today.length, cooldownUntil: cfg.noPauses ? 0 : a.cooldownUntil, lossStreak: a.lossStreak,
+    skips: a.skips, expectancyR: a.n ? +(a.sumR / a.n).toFixed(3) : null, profitFactor: perf(a.closed).pf, pausedUntil: cfg.noPauses ? 0 : (a.pausedUntil || 0),
     byVenue: { pump: perf(a.closed.filter(c => (c.venue || 'pump') === 'pump')), binance: perf(a.closed.filter(c => c.venue === 'binance')) },
     gate: { need: '200+ trades, positive expectancy, profit factor ≥ 1.2, max drawdown < 20%', pass: a.n >= 200 && a.sumR / a.n > 0 && (perf(a.closed).pf || 0) >= 1.2 && a.maxDD < 0.2 },
     periods: periodPnl(a),
