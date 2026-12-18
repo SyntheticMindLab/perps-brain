@@ -30,6 +30,8 @@ jobs:
           PERPS_DIR: ${{ github.workspace }}/data
           PERPS_CACHE: ${{ github.workspace }}/cache
           OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
+          AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
+          AI_MODEL: ${{ secrets.AI_MODEL }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           FIREBASE_URL: ${{ secrets.FIREBASE_URL }}
