@@ -988,6 +988,9 @@ function sizeFor(a, s, m, entry) {
   if (fam === 'baseline') return { skip: 'baseline (research only)', silent: true };
   if ((a.id === 'research' || (ST.researchOn || {})[a.id]) !== (fam === 'research')) return { skip: 'other strategy family', silent: true };   // research-only mode: trades research calls and nothing else
   if (a.id === 'research') return sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev);
+  // Research-only mode: size the call exactly like the Research account does (1% risk, low leverage, 5-of-7 confluence), counting only research positions
+  // and ignoring this account's own drawdown/loss brakes (on a copy, so nothing leaks into its own-signals mode).
+  if ((ST.researchOn || {})[a.id]) return sizeResearch({ ...a, pausedUntil: 0, peak: eq, dayEq: eq, weekEq: eq, positions: a.positions.filter(p => famOf(p.setup) === 'research') }, s, m, entry, f, sd, eq, free, maxLev);
   let riskUsd, lev, tier = null;
   if (a.id === 'flat') { riskUsd = eq * 0.01; lev = 1; }
   else if (a.id === 'aggressive') { riskUsd = eq * (2 + (s.score / 100) * (cfg.aggressive.maxRiskPct - 2)) / 100; lev = maxLev; }
