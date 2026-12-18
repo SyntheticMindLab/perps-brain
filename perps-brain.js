@@ -1389,12 +1389,14 @@ function perf(list) {
 }
 // Daily P&L per account (IST days) — kept as a running tally so it covers every trade, not just the last 300.
 const modeOf = (a, c) => (a.id !== 'research' && famOf(c.setup) === 'research') ? 'research' : 'own';
-function addMode(a, c) { const m = (a.modeStats = a.modeStats || {})[modeOf(a, c)] || (a.modeStats[modeOf(a, c)] = { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }); m.n++; if (c.pnl > 0) m.w++; m.pnl += c.pnl; m.r += c.r || 0; m.fees += c.fees || 0; }
-function modeStatsOf(a) { if (!a.modeStats) { a.modeStats = {}; for (const c of a.closed) addMode(a, c); } const o = {}; for (const k of ['own', 'research']) { const m = a.modeStats[k] || { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }; o[k] = { n: m.n, win: m.n ? +(m.w / m.n).toFixed(3) : null, avgR: m.n ? +(m.r / m.n).toFixed(3) : null, pnl: +m.pnl.toFixed(2), fees: +m.fees.toFixed(2) }; } return o; }
-function addDaily(a, c) { addMode(a, c); const d = istDay(c.closeT), x = (a.daily = a.daily || {})[d] || (a.daily[d] = { n: 0, w: 0, pnl: 0, r: 0 }); x.n++; if (c.pnl > 0) x.w++; x.pnl = +(x.pnl + c.pnl).toFixed(4); x.r = +(x.r + (c.r || 0)).toFixed(4); }
+const MODE = {};   // per-mode tally, rebuilt from the full trade files at start (not saved in state, so it can't go stale)
+function buildModes(a) { const t = MODE[a.id] = {}; try { const f = path.join(DIR, `trades-${a.id}.jsonl`); if (fs.existsSync(f)) for (const ln of fs.readFileSync(f, 'utf8').split('\n')) { if (!ln.trim()) continue; try { const c = JSON.parse(ln), k = modeOf(a, c), m = t[k] || (t[k] = { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }); m.n++; if (c.pnl > 0) m.w++; m.pnl += c.pnl; m.r += c.r || 0; m.fees += c.fees || 0; } catch (e) { } } } catch (e) { } }
+function addMode(a, c) { if (!MODE[a.id]) buildModes(a); const k = modeOf(a, c), m = MODE[a.id][k] || (MODE[a.id][k] = { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }); m.n++; if (c.pnl > 0) m.w++; m.pnl += c.pnl; m.r += c.r || 0; m.fees += c.fees || 0; }   // called before the trade is appended to its file, so no double count
+function modeStatsOf(a) { if (!MODE[a.id]) buildModes(a); const o = {}; for (const k of ['own', 'research']) { const m = MODE[a.id][k] || { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }; o[k] = { n: m.n, win: m.n ? +(m.w / m.n).toFixed(3) : null, avgR: m.n ? +(m.r / m.n).toFixed(3) : null, pnl: +m.pnl.toFixed(2), fees: +m.fees.toFixed(2) }; } return o; }
+function addDaily(a, c, replay) { if (!replay) addMode(a, c); const d = istDay(c.closeT), x = (a.daily = a.daily || {})[d] || (a.daily[d] = { n: 0, w: 0, pnl: 0, r: 0 }); x.n++; if (c.pnl > 0) x.w++; x.pnl = +(x.pnl + c.pnl).toFixed(4); x.r = +(x.r + (c.r || 0)).toFixed(4); }
 function ensureDaily(a) {
   if (a.dailyBuilt) return; a.daily = {};
-  try { const f = path.join(DIR, `trades-${a.id}.jsonl`); if (fs.existsSync(f)) for (const ln of fs.readFileSync(f, 'utf8').split('\n')) { if (!ln.trim()) continue; try { addDaily(a, JSON.parse(ln)); } catch (e) {} } } catch (e) {}
+  try { const f = path.join(DIR, `trades-${a.id}.jsonl`); if (fs.existsSync(f)) for (const ln of fs.readFileSync(f, 'utf8').split('\n')) { if (!ln.trim()) continue; try { addDaily(a, JSON.parse(ln), true); } catch (e) {} } } catch (e) {}
   a.dailyBuilt = true;
 }
 function periodPnl(a) {
