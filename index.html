@@ -115,7 +115,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .plus-btn[hidden],.swatches[hidden],.quick[hidden]{display:none!important}
 .swatches{position:absolute;left:8px;top:8px;z-index:6;display:flex;gap:7px;background:rgba(18,23,34,.95);border:1px solid var(--line);border-radius:11px;padding:7px}
 .swatches button{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
-.quick{zoom:var(--ui);flex-shrink:0;max-height:38dvh;overflow-y:auto;background:var(--panel);border-top:1px solid var(--blue);padding:8px 10px;display:flex;flex-direction:column;gap:7px;z-index:8}
+.quick{zoom:var(--uq,1);flex-shrink:0;max-height:calc(46dvh / var(--uq,1));overflow-y:auto;background:var(--panel);border-top:1px solid var(--blue);padding:8px 10px;display:flex;flex-direction:column;gap:7px;z-index:8}
 .chart-col.q .tools{display:none}
 .q-head{display:flex;align-items:center;gap:8px}.q-head b{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.q-head .icon-btn{min-width:34px;min-height:34px}
 .q-price{display:flex;gap:3px;align-items:center}.q-price button{width:34px;height:34px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-size:18px;font-weight:800}.q-price input{width:104px;min-height:34px;padding:4px 6px;text-align:center;font-weight:800}
@@ -124,11 +124,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .q-row input[type=number]{min-height:34px;padding:4px 8px;min-width:0;flex:1;font-weight:800}.q-row>button:not(.btn){min-height:34px;padding:0 11px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-weight:700}.q-row>button.on{border-color:var(--blue);color:var(--blue)}
 .switch[hidden]{display:none}
 .quick .q-row:last-child{position:sticky;bottom:-8px;background:var(--panel);padding:4px 0 6px}
-@media (max-height:720px) and (orientation:portrait){.quick{max-height:52dvh;gap:5px;padding:6px 10px}.quick .seg button{min-height:28px}}
-.quick .btn{min-height:40px}.quick .q-more{flex:0 0 84px;width:84px}
+@media (max-height:720px) and (orientation:portrait){.quick{max-height:calc(52dvh / var(--uq,1));gap:5px;padding:6px 10px}.quick .seg button{min-height:28px}}
+#qInfo{min-height:38px}.quick .btn{min-height:40px}.quick .q-more{flex:0 0 84px;width:84px}
 @media (orientation:landscape) and (max-height:540px){.quick{position:absolute;right:0;top:0;bottom:0;width:min(48%,430px);max-height:none;border-top:0;border-left:1px solid var(--blue)}}
 .legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:4px 0 8px;font-size:11.5px;color:var(--muted)}.legend span{display:flex;align-items:center;gap:6px}.legend i{width:18px;height:3px;border-radius:2px;flex-shrink:0}.legend i.d{background:repeating-linear-gradient(90deg,var(--c) 0 5px,transparent 5px 8px)}
 /* battle */
+#lbBody .seg{min-width:0;overflow-x:auto;scrollbar-width:none}#lbBody .seg button{flex:1 0 auto;white-space:nowrap;padding-left:7px;padding-right:7px}
 .bt-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
 .bt-row.me{border-color:var(--blue)}.bt-row.first{border-color:#f5c542;background:linear-gradient(90deg,rgba(245,197,66,.12),var(--panel2) 60%)}.bt-row.wait{opacity:.72}
 .bt-pos{font-size:17px;font-weight:900;text-align:center}.bt-name{font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.bt-ret{font-size:19px;font-weight:900;text-align:right}
@@ -331,8 +332,16 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
 }
 .top{gap:3px;padding-left:4px;padding-right:4px}.top>*{flex-shrink:0}.top .spacer{display:none}
 .top .px-wrap{flex:1 1 auto;min-width:56px;overflow:hidden;white-space:nowrap;padding:0 3px}.top .px{font-size:14px}.top .chg{font-size:11px}
-@media (max-width:460px){.brain-chip #brainRet{display:none}.top .asset-btn{font-size:14px;max-width:112px;overflow:hidden}.top .brain-chip{padding:4px 5px}}
+@media (max-width:460px){.brain-chip #brainRet{display:none}.top .asset-btn{font-size:14px}.top .brain-chip{padding:4px 5px}}
 .top .icon-btn,.top .sync-btn{min-width:30px;width:30px;padding:0}.top .venue-btn,.top .brain-chip,.top .asset-btn{padding-left:6px;padding-right:6px}.top .venue-btn{font-size:11px}
+.top .px-wrap{flex:1 0 auto;overflow:visible}.top .asset-btn{max-width:none}
+.top[data-fit="1"],.top[data-fit="2"],.top[data-fit="3"],.top[data-fit="4"],.top[data-fit="5"],.top[data-fit="6"]{gap:1px}
+.top:is([data-fit="1"],[data-fit="2"],[data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"]) #brainRet{display:none}
+.top:is([data-fit="2"],[data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"]) .brain-chip svg{display:none}
+.top:is([data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"]) .venue-btn{font-size:0;padding:5px 6px}.top:is([data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"]) .venue-btn::after{font-size:11px;content:'PF'}.top:is([data-fit="3"],[data-fit="4"],[data-fit="5"],[data-fit="6"]) .venue-btn.bn::after{content:'BN'}
+.top:is([data-fit="4"],[data-fit="5"],[data-fit="6"]) .asset-btn{font-size:13px;padding-left:4px;padding-right:3px}.top:is([data-fit="4"],[data-fit="5"],[data-fit="6"]) .px{font-size:13px}
+.top:is([data-fit="5"],[data-fit="6"]) .brain-chip{display:none}
+.top[data-fit="6"] .asset-btn{flex:0 1 auto;min-width:54px}.top[data-fit="6"] #assetName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -541,7 +550,7 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
 <div class="modal" id="settingsModal">
   <h3>Settings</h3>
   <div class="grid2">
-    <div class="field"><label>YOUR STARTING WALLET ($)</label><input type="number" id="sBal" inputmode="decimal"></div>
+    <div class="field"><label>YOUR WALLET</label><input type="number" id="sBal" hidden><div class="small">$100 fresh every month. Add money in Lab → Battle.</div></div>
     <div class="field"><label>SHOW RESULTS IN</label><select id="sUnits"><option value="usd">Dollars</option><option value="pct">% of wallet</option></select></div>
   </div>
   <h3 style="font-size:13px;margin-top:4px">Your server (signals, lab, learning)</h3>
@@ -576,7 +585,6 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
     <div class="field"><label>TAKER FEE %</label><input type="number" id="sBnTk" step="0.001" inputmode="decimal"></div>
     <div class="field"><label>MAKER FEE %</label><input type="number" id="sBnMk" step="0.001" inputmode="decimal"></div>
   </div>
-  <div class="field"><label>PUMP.FUN MARKET LINK <span class="muted">open a market in the Pump.fun app, copy its link, put {coin} where the coin name is</span></label><input type="url" id="sPumpLink" placeholder="https://pump.fun/perps/{coin}" autocomplete="off"></div>
   <div class="grid2">
     <div class="field"><label>ATR STOP MULTIPLE</label><input type="number" id="sAtr" step="0.1" inputmode="decimal"></div>
     <div class="field"><label>RADAR ALERTS FOR GRADE</label><select id="sGrade"><option value="A">A only</option><option value="B">A and B</option><option value="C">All (A, B, C)</option></select></div>
@@ -945,6 +953,13 @@ const Engine = (() => {
     return { status: tp1Hit ? 'TP1_OPEN' : 'OPEN', r: tp1Hit ? 0.75 : null, bars: lastClosed - i };
   }
 
+  // ---- Targets at 1.5× and 3× the stop distance. A short can never earn more than 100% (price can't go below zero), so wide stops get capped targets.
+  function targets(entry, dir, R) {
+    const d2 = dir === 1 ? 3 * R : Math.min(3 * R, entry * 0.9), d1 = Math.min(1.5 * R, d2 / 2);
+    return { tp1: entry + dir * d1, tp2: entry + dir * d2 };
+  }
+  // ---- Binance isolated liquidation: the price where what is left of the margin equals the maintenance margin
+  function liqBinance(entry, dir, lev, mmr) { return entry * (1 - dir / lev) / (1 - dir * mmr); }
   // ---- Position size from risk. The stop comes from the chart and is NEVER moved to fit a size: a wider stop simply means a smaller position.
   // qty = money you accept to lose ÷ distance between entry and stop (plus estimated fees when costs = true), rounded DOWN to the exchange's size step.
   function floorStep(q, step) { return step > 0 ? +(Math.floor(q / step + 1e-9) * step).toFixed(10) : q; }
@@ -967,7 +982,7 @@ const Engine = (() => {
     return { gross, fees, funding, net, returnOnRiskPct: plannedRisk > 0 ? net / plannedRisk * 100 : null, accountReturnPct: equityAtOpen > 0 ? net / equityAtOpen * 100 : null };
   }
 
-  return { floorStep, sizeByRisk, tradeResult, outcome, ema, sma, rsi, atr, series, trendAt, detectSetup, manage, structureStop, liqPrice, plan, realised, stats, shape };
+  return { targets, liqBinance, floorStep, sizeByRisk, tradeResult, outcome, ema, sma, rsi, atr, series, trendAt, detectSetup, manage, structureStop, liqPrice, plan, realised, stats, shape };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 
@@ -1046,7 +1061,7 @@ function uiScale() {
 }
 function applyScale() {
   const s = uiScale();
-  document.documentElement.style.setProperty('--ui', s);
+  document.documentElement.style.setProperty('--ui', s); document.documentElement.style.setProperty('--uq', Math.max(1, Math.min(s, innerHeight / 680)));   // the limit box also has to leave room for the chart
   if (chart) {
     const big = matchMedia('(pointer:coarse)').matches;
     const fs = Math.round((big ? 12 : 11) * s);
@@ -1078,7 +1093,7 @@ const fu = (v, d = 2) => (v == null || !isFinite(v)) ? '--' : (v < 0 ? '-$' : '$
 const fr = (r) => (r == null || !isFinite(r)) ? '--' : (r >= 0 ? '+' : '−') + Math.abs(r * 100).toFixed(0) + '% of risk';   // R multiples are shown as % of the amount risked
 function noR(s) { return String(s).replace(/([+−-]?)(\d+(?:\.\d+)?)R\b/g, (m, sg, n) => (sg === '-' ? '−' : sg) + Math.round(n * 100) + '% of risk'); }
 const pct = (v, d = 2) => (v >= 0 ? '+' : '') + v.toFixed(d) + '%';
-const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const today = () => new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10);      // Indian day, same as the server and the monthly wallet
 const maxLev = () => maxLevOf(ui.coin);
 const openTrade = () => { const L = trades.filter(t => !t.legacy && t.status === 'OPEN' && t.coin === ui.coin); return L.find(t => isMine(t)) || L[0]; };   // yours first, else your friend's
 function throttle(fn, ms) { let t = 0, timer = null; return (...a) => { const now = Date.now(); const run = () => { t = Date.now(); timer = null; fn(...a); }; if (now - t >= ms) run(); else if (!timer) timer = setTimeout(run, ms - (now - t)); }; }
@@ -1318,7 +1333,7 @@ function initChart() {
     candle: {
       bar: { upColor: '#26a69a', downColor: '#ef5350', noChangeColor: '#8b96a8', upBorderColor: '#26a69a', downBorderColor: '#ef5350', noChangeBorderColor: '#8b96a8', upWickColor: '#26a69a', downWickColor: '#ef5350', noChangeWickColor: '#8b96a8' },
       priceMark: { last: { upColor: '#26a69a', downColor: '#ef5350' }, high: { color: '#8b96a8' }, low: { color: '#8b96a8' } },
-      tooltip: { showRule: 'follow_cross' },
+      tooltip: { showRule: 'follow_cross', title: { template: '{name} · {period}' } },
     },
     indicator: { tooltip: { showRule: 'follow_cross' } },
     xAxis: { axisLine: { color: '#243042' }, tickText: { color: '#8b96a8' } },
@@ -1894,12 +1909,13 @@ const Sync = (() => {
   const SH = Object.assign({ t: {}, d: {}, room: '' }, load(SHK, {}));   // last version Firebase holds, per item (to spot local changes)
   const Q = new Map(Object.entries(load(QK, {})));                       // writes waiting to reach Firebase (survive reloads and offline time)
   let es = null, base = '', state = 'off', detail = '', ready = false, draining = false, retryT = null, dirtyT = false, dirtyD = false, uiT = null, connT = null;
-  let ACT = [], PL = load('perps_v5_players', {}), AR = load('perps_v5_arena', null);   // activity feed (oldest first), players, battle data from the bot
+  let ACT = [], PL = load('perps_v5_players', {}), TU = load('perps_v6_topups', {});   // activity feed (oldest first), players, battle data from the bot
   const me = () => (settings.userName || '').trim() || 'Someone';
-  function gotPlayers(v) { PL = v || {}; save('perps_v5_players', PL); const m = PL[meKey()]; if (meKey() && m && +m.start > 0 && +m.start !== settings.balance && !settings.balSet) { settings.balance = +m.start; save(LS.set, settings); } dirtyT = true; }
-  function gotArena(v) { AR = v || null; save('perps_v5_arena', AR); if (st.sheet === 'lab' && lbTab === 'battle') renderLab(); }
-  async function publishMe() {                                              // name, starting wallet and own limits, so the bot and your friend's phone score you correctly
-    if (!ok() || !base || !meKey()) return; const g = settings.g, v = { name: settings.userName.trim(), start: settings.balance, since: (PL[meKey()] && PL[meKey()].since) || Date.now(), risk: { riskPct: g.riskPct, dayPct: g.dayPct, ddPct: g.ddPct, maxOpen: g.maxOpen, maxTotRisk: g.maxTotRisk, maxExpo: g.maxExpo, block: !!g.block } };
+  function gotPlayers(v) { PL = v || {}; save('perps_v5_players', PL); dirtyT = true; }
+  function gotTopups(v) { for (const k in TU) if (!(v && v[k]) && !Q.has('/topups/' + k)) delete TU[k]; Object.assign(TU, v || {}); save('perps_v6_topups', TU); dirtyT = true; if (st.sheet === 'lab' && lbTab === 'battle') renderLab(); }
+  function addTopup(x) { const id = x.type === 'out' ? `out_${x.key}_${x.month}` : 'a' + Date.now() + Math.floor(Math.random() * 1000); if (x.type === 'out' && TU[id]) return false; TU[id] = x; save('perps_v6_topups', TU); upload('/topups/' + encodeURIComponent(id), x); return true; }
+  async function publishMe() {                                              // only the name: a phone and a PC of the same person share one entry
+    if (!ok() || !base || !meKey()) return; const v = { name: canonName(settings.userName), since: (PL[meKey()] && PL[meKey()].since) || Date.now() };
     if (JSON.stringify(clean(PL[meKey()])) === JSON.stringify(clean(v))) return; upload('/players/' + encodeURIComponent(meKey()), v); PL[meKey()] = v; save('perps_v5_players', PL);
   }
   const ok = () => !!(settings.fbUrl && (settings.room || '').trim().length >= 6);
@@ -2042,7 +2058,7 @@ const Sync = (() => {
     for (const k of Object.keys(SH.d)) { const c = k.slice(0, k.indexOf('|')), did = k.slice(c.length + 1); if (!rd[c] || !(did in rd[c])) delete SH.d[k]; }
     for (const id in rt) applyTrade(id, rt[id]);
     for (const c in rd) for (const did in rd[c]) applyDraw(c, did, rd[c][did]);
-    gotPlayers(room.players); gotArena(room.arena);
+    gotPlayers(room.players); gotTopups(room.topups);
     ACT = []; const ra = room.activity || {}; for (const k in ra) addActivity(k, ra[k], false);
     const ks = Object.keys(ra).sort((a, b) => (ra[a].t || 0) - (ra[b].t || 0));
     if (ks.length > 450) ks.slice(0, ks.length - 400).forEach(k => fetch(url('/activity/' + k), { method: 'DELETE' }).catch(() => {}));   // keep the feed small
@@ -2061,7 +2077,7 @@ const Sync = (() => {
       else if (seg.length === 3) applyDraw(seg[1], seg[2], data);
       else refetch(dPath(seg[1], seg[2]), v => applyDraw(seg[1], seg[2], v));
     } else if (seg[0] === 'players') { if (seg.length === 1) gotPlayers(data); else refetch('/players', gotPlayers); }
-    else if (seg[0] === 'arena') { if (seg.length === 1) gotArena(data); else refetch('/arena', gotArena); }
+    else if (seg[0] === 'topups') { if (seg.length === 1) gotTopups(data); else refetch('/topups', gotTopups); }
     else if (seg[0] === 'activity') {
       if (seg.length === 1) { for (const k in data || {}) addActivity(k, data[k], ready); }
       else if (seg.length === 2) addActivity(seg[1], data, ready);
@@ -2124,7 +2140,7 @@ const Sync = (() => {
   window.addEventListener('online', () => { if (ok()) { if (!es || es.readyState === 2) connect(); drain(); } });
 
   async function command(c) { const r = await fetch(url('/cmd'), { method: 'POST', body: JSON.stringify({ ...c, t: { '.sv': 'timestamp' }, by: me() }) }); if (!r.ok) throw new Error(await errText(r)); act(`asked the brain: ${c.type === 'toggleRule' ? 'turn ' + (c.on ? 'ON' : 'OFF') + ' an avoid rule' : c.type === 'learnNow' ? 'run learning now' : c.type === 'researchCopy' ? `let ${c.acct} trade ${{ only: 'research calls only', both: 'both kinds of calls' }[c.mode] || 'its own signals only'}` : 'write a coach note'}`); }
-  return { command, publishMe, get players() { return PL; }, get arena() { return AR; }, connect, flushTrades, flushDrawings, statusText, setStatus, get activity() { return ACT; }, get state() { return state; }, ok };
+  return { command, publishMe, get players() { return PL; }, get topups() { return TU; }, addTopup, act, connect, flushTrades, flushDrawings, statusText, setStatus, get activity() { return ACT; }, get state() { return state; }, ok };
 })();
 const newDid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -2157,7 +2173,7 @@ function setCoin(coin, first) {
   setVerdict('LOADING', '#5a6476', `Loading ${dispCoin(coin)}…`, '');
   Feed.sub({ type: 'activeAssetCtx', coin });
   const m = st.meta[coin];
-  chart.setSymbol({ ticker: coin, pricePrecision: pricePrec(st.last || st.mark || 1, m ? m.szDecimals : 2), volumePrecision: m ? m.szDecimals : 2 });
+  chart.setSymbol({ ticker: coin, name: dispCoin(coin), pricePrecision: pricePrec(st.last || st.mark || 1, m ? m.szDecimals : 2), volumePrecision: m ? m.szDecimals : 2 });
   if (first) chart.setPeriod(TF[ui.tf].period);
   loadHtf(); renderHeader(); renderPlan();
 }
@@ -2408,7 +2424,7 @@ const maxLevOf = (coin) => (st.meta[coin] && st.meta[coin].maxLeverage) || (isBN
 function liqFor(coin, px, dir, lev, mx) {
   if (!isBN(coin)) return Engine.liqPrice(px, dir, lev, mx || maxLevOf(coin));
   const mmr = (st.meta[coin] && st.meta[coin].mmr) || 0.005;
-  return px * (1 - dir * (1 / lev - mmr));
+  return Engine.liqBinance(px, dir, lev, mmr);
 }
 const VENUE_NAME = (coin) => isBN(coin) ? 'Binance Futures' : 'Pump.fun';
 function venueLine(coin) {
@@ -2422,40 +2438,45 @@ function twinCoin(coin) {
   const b = 'BN:' + (/^k[A-Z]/.test(coin) ? '1000' + coin.slice(1) : coin) + 'USDT';
   return st.meta[b] ? b : null;
 }
-function venueUrl(coin) {
-  if (isBN(coin)) return 'https://www.binance.com/en/futures/' + coin.slice(3);
-  const sym = coin.replace('xyz:', ''), pat = (settings.pumpLink || '').trim();
-  return pat && pat.includes('{coin}') ? pat.replace('{coin}', encodeURIComponent(sym)) : (pat || 'https://pump.fun/perps');
-}
 function mid(coin) { if (coin === ui.coin && st.last != null) return st.last; if (st.mids[coin] != null) return st.mids[coin]; const c = st.ctxs[coin]; return c ? (+c.midPx || +c.markPx || null) : null; }
 // ---------- wallets: every person has their own $ wallet, positions and limits. Both can still see and manage everything. ----------
-const pKey = (n) => String(n || '').trim().toLowerCase().replace(/[.#$\[\]\/\s]+/g, '_');
+// "Nitish", "Nitish PC" and "nitish mobile" are one person: the device word at the end of a name is ignored everywhere.
+const canonName = (n) => { const a = String(n || '').trim(), b = a.replace(/[\s_\-(]+(pc|laptop|desktop|computer|phone|mobile|tablet|tab|web|android|iphone|ios|windows|mac|fold|\d{1,2})\)?$/i, '').trim() || a; return b.charAt(0).toUpperCase() + b.slice(1); };
+const pKey = (n) => canonName(n).toLowerCase().replace(/[.#$\[\]\/\s]+/g, '_');
 const meKey = () => pKey(settings.userName);
-const ownerName = (t) => t.by || (t._by && !['Brain', 'Someone'].includes(t._by) ? t._by : '') || '';
+const ownerName = (t) => canonName(t.by || (t._by && !['Brain', 'Someone'].includes(t._by) ? t._by : '') || '');
 const isMine = (t) => !meKey() || pKey(ownerName(t)) === meKey();
 let wView = 'me';                                                          // whose trades the Positions screen shows: me / <person> / all
 const inView = (t) => wView === 'all' || (wView === 'me' ? isMine(t) : pKey(ownerName(t)) === wView);
-function people() { const m = new Map(); for (const k in Sync.players) if (Sync.players[k] && Sync.players[k].name) m.set(k, Sync.players[k].name); for (const t of trades) { const n = !t.legacy && ownerName(t); if (n && !m.has(pKey(n))) m.set(pKey(n), n); } if (meKey()) m.set(meKey(), settings.userName.trim()); return m; }
-const startOf = (k) => k === 'me' || k === meKey() ? settings.balance : (Sync.players[k] && +Sync.players[k].start) || 500;
-function walletOf(k) {                                                     // k: 'me' or a person key
-  const mine = (t) => !t.legacy && (k === 'me' ? isMine(t) : pKey(ownerName(t)) === k), L = trades.filter(mine), start = startOf(k);
-  const closed = L.filter(t => t.status === 'CLOSED' && isFinite(t.pnl)), open = L.filter(isPos), cashNow = start + closed.reduce((a, t) => a + t.pnl, 0);
-  const margin = open.reduce((a, t) => a + t.margin * t.left, 0) + L.filter(t => t.status === 'PENDING').reduce((a, t) => a + t.margin, 0);
-  return { start, closed, open, cash: cashNow, eq: cashNow + open.reduce((a, t) => a + upnl(t), 0), margin, avail: cashNow - margin };
+function people() { const m = new Map(), add = (n) => { const k = pKey(n); if (k && !m.has(k)) m.set(k, canonName(n)); }; if (meKey()) add(settings.userName); for (const k in Sync.players) if (Sync.players[k] && Sync.players[k].name) add(Sync.players[k].name); for (const t of trades) if (!t.legacy) add(ownerName(t)); return m; }
+// Monthly wallet: everyone gets a fresh $100 on the 1st (Indian time) and may add up to $100 more during the month, in steps, every step logged.
+// Profit or loss of finished months is carried in a running total next to the wallet. Trades placed before SEASON0 belong to the old $500 wallet.
+const SEASON0 = Date.parse('2026-12-20T01:40:00+05:30'), MONTH_CASH = 100, ADD_MAX = 100, IST = 330 * 6e4;
+const istMonth = (t) => new Date(t + IST).toISOString().slice(0, 7), istDayOf = (t) => new Date(t + IST).toISOString().slice(0, 10);
+const placedAt = (t) => (t.created ? ms13(t.created) : 0) || (t.plan && t.plan.at) || t.openTime || ms13(+t.id || 0), inSeason = (t) => !t.legacy && placedAt(t) >= SEASON0;
+const closedAt = (t) => t.closeTime || t.exitTime || 0;
+const byWho = (k) => (t) => k === 'me' ? isMine(t) : pKey(ownerName(t)) === k;
+const addsOf = (k, mo) => { const kk = k === 'me' ? meKey() || 'me' : k; return Object.values(Sync.topups || {}).filter(x => x && x.type === 'add' && x.key === kk && (!mo || x.month === mo)).sort((a, b) => a.t - b.t); };
+const addedIn = (k, mo) => Math.min(ADD_MAX, addsOf(k, mo).reduce((a, x) => a + (+x.amt || 0), 0));
+function walletOf(k, mo = istMonth(Date.now())) {                          // k: 'me' or a person key
+  const L = trades.filter(t => inSeason(t) && byWho(k)(t)), done = L.filter(t => t.status === 'CLOSED' && isFinite(t.pnl)), closed = done.filter(t => istMonth(closedAt(t)) === mo), open = L.filter(isPos), wait = L.filter(t => t.status === 'PENDING');
+  const added = addedIn(k, mo), put = MONTH_CASH + added, pnl = closed.reduce((a, t) => a + t.pnl, 0), carried = done.filter(t => istMonth(closedAt(t)) < mo).reduce((a, t) => a + t.pnl, 0), cashNow = put + pnl;
+  const booked = open.reduce((a, t) => a + (t.realised || 0) - t.notional * t.feeIn + (t.funding || 0), 0);      // already won/lost on open trades: half closed at TP1, entry fee, funding
+  const margin = open.reduce((a, t) => a + t.margin * t.left, 0) + wait.reduce((a, t) => a + t.margin, 0), eq = cashNow + open.reduce((a, t) => a + upnl(t), 0);
+  return { put, added, start: put, closed, done, open, pnl, carried, cash: cashNow, eq, margin, avail: Math.max(0, cashNow + booked - margin) };
 }
 const okOther = (t, what) => isMine(t) || !ownerName(t) || confirm(`This is ${ownerName(t)}'s trade. ${what}?`);
 function modLog(t, what, from, to, by) { (t.mods = t.mods || []).push({ t: Date.now(), by: by || settings.userName || 'me', what, from: from ?? null, to: to ?? null }); if (t.mods.length > 40) t.mods.splice(1, 1); }
 const closedAll = () => trades.filter(t => t.status === 'CLOSED' && isFinite(t.pnl));
 const closedView = () => closedAll().filter(inView);
-const closedList = () => closedAll().filter(isMine);
-const closedPnl = () => closedList().reduce((a, t) => a + t.pnl, 0);
+const closedList = () => closedAll().filter(t => isMine(t) && inSeason(t));
 function upnl(t) { const px = mid(t.coin); if (px == null) return 0; return t.left * t.coins * t.dir * (px - t.entry) + (t.realised || 0) - t.notional * t.feeIn + (t.funding || 0); }
-const cash = () => settings.balance + closedPnl();
+const cash = () => walletOf('me').cash;
 const equity = () => walletOf('me').eq;
 const available = () => walletOf('me').avail;
 function money(pnl, r) {
   if (pnl == null || !isFinite(pnl)) return '--';
-  if (settings.units === 'pct') return pct(pnl / settings.balance * 100);
+  if (settings.units === 'pct') return pct(pnl / walletOf('me').put * 100);
   return (pnl >= 0 ? '+' : '−') + '$' + Math.abs(pnl).toFixed(2);
 }
 const cls = (v) => v > 0 ? 'up' : v < 0 ? 'down' : '';
@@ -2469,10 +2490,10 @@ function guardState() {
   const cdUntil = streak >= g.cdN && closed[0] ? closed[0].closeTime + g.cdMin * 6e4 : 0;
   const dayPnl = closed.filter(t => t.closeDay === today()).reduce((a, t) => a + t.pnl, 0);
   const dayBase = cash() - dayPnl;
-  return { streak, cdUntil: cdUntil > Date.now() ? cdUntil : 0, dayPnl, dayHit: dayPnl <= -dayBase * g.dayPct / 100, open: trades.filter(t => isPos(t) && isMine(t)).length };
+  return { streak, cdUntil: cdUntil > Date.now() ? cdUntil : 0, dayPnl, dayHit: dayPnl <= -dayBase * g.dayPct / 100, open: trades.filter(t => isPos(t) && isMine(t) && inSeason(t)).length };
 }
 
-function walletDrop() { let e = settings.balance, pk = e; for (const t of closedList().filter(t => t.closeTime).sort((a, b) => a.closeTime - b.closeTime)) { e += t.pnl; pk = Math.max(pk, e); } const now = equity(); pk = Math.max(pk, now); return (pk - now) / pk * 100; }
+function walletDrop() { const w = walletOf('me'); let e = w.put, pk = e; for (const t of w.closed.slice().sort((a, b) => closedAt(a) - closedAt(b))) { e += t.pnl; pk = Math.max(pk, e); } pk = Math.max(pk, w.eq); return pk > 0 ? (pk - w.eq) / pk * 100 : 0; }
 
 // ---------------- order ticket ----------------
 const CONF = { low: { name: 'Low', risk: 0.5, lev: 3 }, med: { name: 'Medium', risk: 1, lev: 5 }, high: { name: 'High', risk: 2, lev: 10 }, max: { name: 'Max', risk: 4, lev: 25 } };
@@ -2493,25 +2514,43 @@ function applyConf(k) {
   const sd = tk.stop ? Math.abs(e - tk.stop) / e : 0.01;
   tk.lev = Math.max(1, Math.min(c.lev, maxLev(), liqCap(sd)));
 }
+// The stop from the chart stays if it fits. If the leverage is so high that liquidation would come first, the stop moves closer:
+// to the farthest swing level that still sits safely inside the liquidation price, or — if there is none — to 80% of the way to liquidation.
+const SAFE = 0.8;
+function fitStop(want, src, fill, dir, lev) {
+  const gap = Math.abs(fill - liqFor(ui.coin, fill, dir, lev, maxLev())), max = gap * SAFE, d0 = (fill - want) * dir;
+  if (!(d0 > 0) || d0 <= max) return { v: want, src, moved: false };
+  const B = st.bars, A = st.S && st.ci >= 0 ? st.S.atr[st.ci] || 0 : 0; let best = null;
+  for (let k = Math.max(2, st.ci - 150); k <= st.ci - 2; k++) {
+    const hl = (j) => dir === 1 ? B[j].low : -B[j].high, v = hl(k); if (!(v <= hl(k - 1) && v <= hl(k - 2) && v <= hl(k + 1) && v <= hl(k + 2))) continue;
+    const lvl = (dir === 1 ? B[k].low : B[k].high) - dir * Math.min(0.1 * A, gap * 0.05), d = (fill - lvl) * dir; if (d >= gap * 0.35 && d <= max && (best == null || d > (fill - best) * dir)) best = lvl;
+  }
+  let keep = 0; for (let l = Math.ceil(lev) - 1; l >= 1; l--) if (Math.abs(fill - liqFor(ui.coin, fill, dir, l, maxLev())) * SAFE >= d0) { keep = l; break; }
+  return { v: best != null ? best : fill - dir * max, src: best != null ? `swing level that fits ${lev}×` : `moved in to fit ${lev}×`, moved: true, want, keep };
+}
+const movedTxt = (c) => c.moved ? `Stop moved closer to fit ${c.lev}× (liquidation is only ${(Math.abs(c.fill - c.liq) / c.fill * 100).toFixed(1)}% away).${c.keep ? ` ${c.keep}× or less keeps the chart stop at ${fp(c.want)}.` : ''}` : '';
 function tkCalc() {
   const entry = tkEntry(); if (!entry) return null;
   if (tk.stop == null) { const a = autoStop(entry, tk.dir); if (a) { tk.stop = a.v; tk.stopSrc = a.src; } }
   if (tk.stop == null) return { entry, err: 'Waiting for chart data to place a stop…', plannedLoss: 0 };
-  const f = fees(), slip = tk.type === 'market' ? settings.slip / 100 : 0, fill = entry * (1 + tk.dir * slip), stop = tk.stop;
+  const f0 = fees(), mktPx = st.last ? st.last * (1 + tk.dir * settings.slip / 100) : entry;
+  const crosses = tk.type === 'limit' && st.last && (tk.dir === 1 ? tk.limit >= st.last : tk.limit <= st.last);   // a limit on the wrong side of price fills at once, like a market order, never worse than the limit
+  const fill = tk.type === 'market' ? mktPx : crosses ? (tk.dir === 1 ? Math.min(tk.limit, mktPx) : Math.max(tk.limit, mktPx)) : entry;
+  const f = { ...f0, tin: tk.type === 'limit' && !crosses ? f0.mk : f0.tin };                                      // a waiting limit order pays the maker fee
+  const lev = Math.max(1, Math.min(maxLev(), tk.lev)), fit = fitStop(tk.stop, tk.stopSrc, fill, tk.dir, lev), stop = fit.v;
   const sd = Math.abs(fill - stop) / fill, valid = sd > 0 && (tk.dir === 1 ? stop < fill : stop > fill);
-  const lev = Math.max(1, Math.min(maxLev(), tk.lev));
   // 1) the stop comes from the chart  2) the size follows — from the $ you typed, or from the % of your wallet you accept to lose
   const mt = st.meta[ui.coin], step = mt && mt.szDecimals != null ? Math.pow(10, -mt.szDecimals) : 0; let coins, sizeErr = null;
   if (tk.sizeBy === 'risk') { const z = Engine.sizeByRisk({ equity: equity(), riskPct: tk.riskPct || settings.g.riskPct || 1, entry: fill, stop, dir: tk.dir, lev, feeIn: f.tin, feeOut: f.tout, costs: true, step, minNotional: minOrder(ui.coin), freeMargin: available() }); coins = z.qty; if (!z.ok && !/^Stop must/.test(z.err)) sizeErr = z.err; }
   else { coins = Engine.floorStep((+tk.amt || 0) * lev / fill, step); if (!(coins > 0) && tk.amt > 0) sizeErr = `Size rounds down to zero: the smallest order here is ${step} ${dispCoin(ui.coin)} ($${(step * fill).toFixed(0)})`; }
   if (!isFinite(coins) || coins < 0) coins = 0;
-  const notional = coins * fill, plannedLoss = coins * Math.abs(fill - stop), margin = notional / lev, riskUsd = notional * (sd + f.tin + f.tout), R = Math.abs(fill - stop);
-  const tp1 = fill + tk.dir * 1.5 * R, tp2 = fill + tk.dir * 3 * R, liq = liqFor(ui.coin, fill, tk.dir, lev, maxLev()), liqOk = tk.dir === 1 ? liq < stop : liq > stop;
+  const notional = coins * fill, plannedLoss = coins * Math.abs(fill - stop), margin = notional / lev, riskUsd = plannedLoss + notional * f.tin + coins * stop * f.tout, R = Math.abs(fill - stop);
+  const { tp1, tp2 } = Engine.targets(fill, tk.dir, R), liq = liqFor(ui.coin, fill, tk.dir, lev, maxLev()), liqOk = tk.dir === 1 ? liq < stop : liq > stop;
   let profit = null;
-  if (tk.tpMode === 'plan') profit = 0.5 * coins * 1.5 * R + 0.5 * coins * 3 * R - notional * f.tin - 0.5 * coins * tp1 * f.mk - 0.5 * coins * tp2 * f.mk;
+  if (tk.tpMode === 'plan') profit = 0.5 * coins * Math.abs(tp1 - fill) + 0.5 * coins * Math.abs(tp2 - fill) - notional * f.tin - 0.5 * coins * tp1 * f.mk - 0.5 * coins * tp2 * f.mk;
   else if (tk.tpMode === 'single' && tk.tp) profit = coins * tk.dir * (tk.tp - fill) - notional * f.tin - coins * tk.tp * f.mk;
   const trailDist = (tk.tpMode === 'trail' || (tk.tpMode === 'plan' && tk.trailAfter)) ? trailDistFor(fill) : null;
-  return { sizeErr, plannedLoss, step, trailDist, entry, fill, stop, sd, valid, notional, lev, margin, coins, riskUsd, R, tp1, tp2, liq, liqOk, profit, fees: notional * f.tin + notional * f.tout };
+  return { crosses, feeIn: f.tin, stopSrc: fit.src, moved: fit.moved, want: fit.want, keep: fit.keep, sizeErr, plannedLoss, step, trailDist, entry, fill, stop, sd, valid, notional, lev, margin, coins, riskUsd, R, tp1, tp2, liq, liqOk, profit, fees: notional * f.tin + coins * stop * f.tout };
 }
 // Real-market hours behind TradFi perps (same rules as the brain): stocks/ETFs/indexes NYSE 9:30–16:00 New York, Mon–Fri;
 // commodities CME Sun 18:00 → Fri 17:00 with a daily 17:00–18:00 break; both closed on NYSE holidays.
@@ -2536,7 +2575,7 @@ function tkProblemsRaw(c) {
   if (!c || c.err) return { bad: [c ? c.err : 'No live price yet'], warn };
   if (!c.valid) bad.push(`Stop must be ${tk.dir === 1 ? 'below' : 'above'} the entry for a ${tk.dir === 1 ? 'long' : 'short'}.`);
   if (c.valid && !c.liqOk) bad.push('Liquidation comes before your stop — lower the leverage.');
-  if (c.margin > available() + 1e-9) bad.push(`Margin $${c.margin.toFixed(2)} is more than your available $${available().toFixed(2)}.`);
+  if (c.margin > available() + 1e-9) { const left = ADD_MAX - addedIn('me', istMonth(Date.now())); bad.push(`Margin $${c.margin.toFixed(2)} is more than your available $${available().toFixed(2)}.${left > 0 ? ` You can still add $${left.toFixed(0)} this month in Lab → Battle.` : ''}`); }
   if (c.notional < minOrder(ui.coin)) bad.push(`${VENUE_NAME(ui.coin)} needs a position of at least $${minOrder(ui.coin)} (amount × leverage). Raise the leverage or the amount.`);
   if (KIND(ui.coin) === 'tradfi' && !tradfiOpen(ui.coin, Date.now())) warn.push('The real market behind this is closed (weekend, holiday or outside US hours). Prices here move on thin trading; the Brain does not trade these now.');
   if (gs.cdUntil) bad.push(`Cooldown: ${gs.streak} losses in a row — new trades blocked until ${new Date(gs.cdUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
@@ -2544,7 +2583,7 @@ function tkProblemsRaw(c) {
   if (c.riskUsd > eq * g.maxRiskPct / 100) bad.push(`Risk $${c.riskUsd.toFixed(2)} is over your max ${g.maxRiskPct}% per trade ($${(eq * g.maxRiskPct / 100).toFixed(2)}).`);
   if (gs.open >= g.maxOpen) bad.push(`Max ${g.maxOpen} open positions reached.`);
   if (c.sizeErr) bad.push(c.sizeErr);
-  { const L = trades.filter(t => isPos(t) && isMine(t)), risk = L.reduce((a, t) => a + Math.max(0, t.left * t.coins * t.dir * (t.entry - t.stop)), 0), expo = L.reduce((a, t) => a + t.left * t.notional, 0), dd = walletDrop();
+  { const L = trades.filter(t => isPos(t) && isMine(t) && inSeason(t)), risk = L.reduce((a, t) => a + Math.max(0, t.left * t.coins * t.dir * (t.entry - t.stop)), 0), expo = L.reduce((a, t) => a + t.left * t.notional, 0), dd = walletDrop();
     if (g.maxTotRisk > 0 && risk + c.plannedLoss > eq * g.maxTotRisk / 100) bad.push(`All open trades together would risk $${(risk + c.plannedLoss).toFixed(2)} — over your ${g.maxTotRisk}% limit ($${(eq * g.maxTotRisk / 100).toFixed(2)}).`);
     if (g.maxExpo > 0 && expo + c.notional > eq * g.maxExpo) bad.push(`Max total position size: $${(expo + c.notional).toFixed(0)} would be over ${g.maxExpo}× your wallet.`);
     if (g.ddPct > 0 && dd >= g.ddPct) bad.push(`Your wallet is ${dd.toFixed(1)}% below its best — past your ${g.ddPct}% limit.`);
@@ -2577,8 +2616,8 @@ function renderTicket() {
   if (document.activeElement !== $('tkLimit') && tk.limit != null) $('tkLimit').value = fp(tk.limit);
   if (document.activeElement !== $('tkAmt')) $('tkAmt').value = tk.amt;
   $('tkLev').max = maxLev(); $('tkLev').value = tk.lev; $('tkLevTxt').textContent = Math.min(tk.lev, maxLev()) + '×'; $('tkLevMax').textContent = `max ${maxLev()}× on ${dispCoin(ui.coin)}`;
-  if (document.activeElement !== $('tkStop')) $('tkStop').value = tk.stop != null ? fp(tk.stop) : '';
-  $('tkStopSrc').textContent = tk.stopSrc ? '· ' + tk.stopSrc : '';
+  if (document.activeElement !== $('tkStop')) $('tkStop').value = c && c.stop != null ? fp(c.stop) : tk.stop != null ? fp(tk.stop) : '';
+  { const src = c && c.stopSrc || tk.stopSrc; $('tkStopSrc').textContent = src ? '· ' + src : ''; }
   $('tkTpMode').value = tk.tpMode; $('tkTpWrap').hidden = tk.tpMode !== 'single';
   if (tk.tpMode === 'single' && tk.tp == null && c && c.tp2) tk.tp = +fp(c.tp2);
   if (document.activeElement !== $('tkTp') && tk.tp != null) $('tkTp').value = fp(tk.tp);
@@ -2603,10 +2642,10 @@ function renderTicket() {
       ${c.trailDist ? `<div class="row"><span>Trailing distance</span><b class="num">${fp(c.trailDist)} (${(c.trailDist / c.fill * 100).toFixed(2)}%)</b></div>` : (tk.tpMode === 'trail' ? '<div class="row"><span>Trailing distance</span><b class="down">set a distance</b></div>' : '')}
       <div class="small" style="margin-top:4px">A stop is not a guarantee: in a fast move you can be filled worse than the stop price.</div>`;
   }
-  $('tkWarn').innerHTML = pr.hard.map(t => `<div class="bad-box">${esc(t)}</div>`).join('') + pr.guard.map(t => `<div class="warn-box"><b>Guard:</b> ${esc(t)} <span class="muted">— you can still trade; it's counted as an override (#${(settings.guardOverrides || 0) + 1}).</span></div>`).join('') + pr.warn.map(t => `<div class="warn-box">${esc(t)}</div>`).join('');
+  $('tkWarn').innerHTML = (c && c.moved ? `<div class="warn-box">${esc(movedTxt(c))}${c.keep ? ` <button class="linkbtn" onclick="UI.useLev(${c.keep})">Use ${c.keep}×</button>` : ''}</div>` : '') + pr.hard.map(t => `<div class="bad-box">${esc(t)}</div>`).join('') + pr.guard.map(t => `<div class="warn-box"><b>Guard:</b> ${esc(t)} <span class="muted">— you can still trade; it's counted as an override (#${(settings.guardOverrides || 0) + 1}).</span></div>`).join('') + pr.warn.map(t => `<div class="warn-box">${esc(t)}</div>`).join('');
   $('guardBanner').innerHTML = gs.cdUntil ? `<div class="warn-box">Cooldown suggested — ${gs.streak} losses in a row (until ${new Date(gs.cdUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}). Trading is still allowed.</div>` : gs.dayHit ? '<div class="warn-box">Daily loss limit reached. Trading is still allowed; overrides are counted.</div>' : '';
   { const tw = twinCoin(ui.coin); $('tkVenue').innerHTML = venueLine(ui.coin) + (tw || !isBN(ui.coin) ? ` <button class="linkbtn" onclick="UI.switchVenueHere()">Switch to ${isBN(ui.coin) ? 'Pump.fun' : 'Binance'} ↔</button>` : ''); }
-  $('tkCopy').textContent = `Copy this order for ${isBN(ui.coin) ? 'Binance' : 'Pump.fun'}`;
+  $('tkCopy').textContent = 'Copy this order as text';
   const btn = $('tkSubmit'), L = tk.dir === 1;
   btn.className = 'btn ' + (L ? 'green' : 'red');
   btn.textContent = `${L ? 'Buy / Long' : 'Sell / Short'} ${c && !c.err ? '$' + c.notional.toFixed(0) : ''} ${dispCoin(ui.coin).replace('xyz:', '')}${tk.type === 'limit' ? ' · limit' : ''} · paper`;
@@ -2620,16 +2659,15 @@ function tkSubmit() {
   if (pr.guard.length) { settings.guardOverrides = (settings.guardOverrides || 0) + 1; save(LS.set, settings); }
   const s = st.setup, f = fees(), id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
   const base = { id, v3: true, coin: ui.coin, kind: KIND(ui.coin), tf: ui.tf, dir: tk.dir, stop: c.stop, initStop: c.stop, tpMode: tk.tpMode, tp: tk.tpMode === 'single' ? tk.tp : null,
-    lev: c.lev, maxLev: maxLev(), coins: c.coins, riskUsd: c.riskUsd, feeIn: f.tin, feeOut: f.tout, feeMk: f.mk, prec: prec(), conf: tk.conf, reason, broke: pr.guard.length ? pr.guard : null, venue: venueOf(ui.coin), by: settings.userName || null, amt: +c.margin.toFixed(2),
+    lev: c.lev, maxLev: maxLev(), coins: c.coins, riskUsd: c.riskUsd, mmr: isBN(ui.coin) ? (st.meta[ui.coin] || {}).mmr || 0.005 : null, fundH: fundEveryH(ui.coin), feeIn: c.feeIn, feeOut: f.tout, feeMk: f.mk, prec: prec(), conf: tk.conf, reason, broke: pr.guard.length ? pr.guard : null, venue: venueOf(ui.coin), by: settings.userName || null, amt: +c.margin.toFixed(2),
     trailDist: c.trailDist || null, trailAfterTp1: tk.tpMode === 'plan' && tk.trailAfter ? true : null,
     src: tk.sig ? 'bot' : (s && s.dir === tk.dir ? 'tool' : 'own'), setup: tk.sig ? tk.sig.setup : (s && s.dir === tk.dir ? s.name : 'Own call'), grade: tk.sig ? tk.sig.grade : (s && s.dir === tk.dir ? s.grade : null),
     agreed: !!(tk.sig || (s && s.dir === tk.dir)), sig: tk.sig ? { id: tk.sig.id, score: tk.sig.score, entry: tk.sig.entry, R: tk.sig.R, setup: tk.sig.setup, tf: tk.sig.tf, time: tk.sig.t } : null,
     snap: { htf: htfAt(st.bars[st.ci] ? st.bars[st.ci].timestamp : 0), ltf: st.S ? Engine.trendAt(st.bars, st.S, st.ci) : null, rsi: st.S ? st.S.rsi[st.ci] : null, funding: st.funding, checks: s && s.dir === tk.dir ? s.checks.map(x => (x.ok === true ? '✓ ' : x.ok === false ? '✗ ' : '• ') + x.t) : [] },
     closes: [], realised: 0, funding: 0, left: 1, mfe: 0, mae: 0,
     // frozen at the moment you place it; later changes go into `mods`, never over these
-    plan: { at: Date.now(), equity: +equity().toFixed(2), riskUsd: +c.plannedLoss.toFixed(4), riskPct: +(c.plannedLoss / equity() * 100).toFixed(3), estLoss: +c.riskUsd.toFixed(4), entry: c.fill, quote: c.entry, stop: c.stop, tp1: tk.tpMode === 'plan' ? c.tp1 : tk.tpMode === 'single' ? tk.tp : null, tp2: tk.tpMode === 'plan' ? c.tp2 : null, lev: c.lev, margin: +c.margin.toFixed(4), slipUsd: +(c.coins * Math.abs(c.fill - c.entry)).toFixed(4), sizedBy: tk.sizeBy } };
-  const crosses = tk.type === 'limit' && st.last && (tk.dir === 1 ? tk.limit >= st.last : tk.limit <= st.last);   // a limit on the wrong side of price fills at once, like a market order
-  if (crosses) { const px = st.last; fillPos({ ...base }, px); toast(`That price was already available — filled now at ${fp(px)}`); }
+    plan: { at: Date.now(), equity: +equity().toFixed(2), riskUsd: +c.plannedLoss.toFixed(4), riskPct: +(c.plannedLoss / equity() * 100).toFixed(3), estLoss: +c.riskUsd.toFixed(4), entry: c.fill, quote: c.entry, stop: c.stop, chartStop: c.moved ? c.want : null, tp1: tk.tpMode === 'plan' ? c.tp1 : tk.tpMode === 'single' ? tk.tp : null, tp2: tk.tpMode === 'plan' ? c.tp2 : null, lev: c.lev, margin: +c.margin.toFixed(4), slipUsd: +(c.coins * Math.abs(c.fill - c.entry)).toFixed(4), sizedBy: tk.sizeBy } };
+  if (c.crosses) { fillPos({ ...base }, c.fill); toast(`That price was already available — filled now at ${fp(c.fill)}`); }
   else if (tk.type === 'limit') {
     trades.push({ ...base, status: 'PENDING', limit: tk.limit, notional: c.coins * tk.limit, margin: c.coins * tk.limit / c.lev, created: Date.now() });
     toast(`Limit order placed at ${fp(tk.limit)}`);
@@ -2637,48 +2675,90 @@ function tkSubmit() {
   $('tkReason').value = ''; tk.sig = null; tk.stop = null; tk.tp = null;
   persistTrades(); st.levelsSig = null; renderTicket(); analyze(); updateBadges();
 }
-function fillPos(t, px) {
-  const R = Math.abs(px - t.initStop);
-  Object.assign(t, { status: 'OPEN', entry: px, openTime: Date.now(), notional: t.coins * px, margin: t.coins * px / t.lev, tp1: px + t.dir * 1.5 * R, tp2: px + t.dir * 3 * R,
-    tp1Done: false, liq: liqFor(t.coin, px, t.dir, t.lev, t.maxLev), riskUsd: t.coins * px * (R / px + t.feeIn + t.feeOut) });
+function fillPos(t, px, at) {
+  const R = Math.abs(px - t.initStop), T = Engine.targets(px, t.dir, R);
+  Object.assign(t, { status: 'OPEN', entry: px, openTime: at || Date.now(), notional: t.coins * px, margin: t.coins * px / t.lev, tp1: T.tp1, tp2: T.tp2,
+    tp1Done: false, liq: liqFor(t.coin, px, t.dir, t.lev, t.maxLev), riskUsd: t.coins * (R + px * t.feeIn + t.initStop * t.feeOut) });
   if (t.tpMode === 'single' && t.tp) { t.tp1 = t.tp; t.tp2 = t.tp; }
   if (t.tpMode === 'trail') { t.tp1 = null; t.tp2 = null; }
   if (!trades.includes(t)) trades.push(t);
 }
-function closePart(t, frac, px, why, maker) {
+function closePart(t, frac, px, why, maker, at = Date.now()) {
   frac = Math.min(frac, t.left); if (frac <= 0) return;
   const fee = frac * t.coins * px * (maker ? (t.feeMk ?? t.feeOut) : t.feeOut);
   t.realised = (t.realised || 0) + frac * t.coins * t.dir * (px - t.entry) - fee;
-  t.left = +(t.left - frac).toFixed(6); (t.closes = t.closes || []).push({ frac, px, t: Date.now(), why });
+  t.left = +(t.left - frac).toFixed(6); (t.closes = t.closes || []).push({ frac, px, t: at, why });
   if (t.left <= 1e-6) {
     const pnl = t.realised - t.notional * t.feeIn + (t.funding || 0);
-    Object.assign(t, { status: 'CLOSED', exit: px, exitTime: Date.now(), closeTime: Date.now(), closeDay: today(), pnl, r: pnl / t.riskUsd, reasonOut: why });
+    Object.assign(t, { status: 'CLOSED', exit: px, exitTime: at, closeTime: at, closeDay: istDayOf(at), pnl, r: pnl / t.riskUsd, reasonOut: why });
     alertUser(`${dispCoin(t.coin)} ${t.dir === 1 ? 'long' : 'short'} closed (${why}): ${money(pnl, t.r)}`, pnl >= 0 ? 'info' : 'bad');
   }
+}
+function liquidate(t, at = Date.now()) {                                     // the exchange takes the margin of what is still open; entry fee and funding are paid on top
+  t.realised = (t.realised || 0) - t.margin * t.left; (t.closes = t.closes || []).push({ frac: t.left, px: t.liq, t: at, why: 'LIQUIDATED' }); t.left = 0;
+  const pnl = t.realised - t.notional * t.feeIn + (t.funding || 0); Object.assign(t, { status: 'CLOSED', exit: t.liq, exitTime: at, closeTime: at, closeDay: istDayOf(at), pnl, r: pnl / t.riskUsd, reasonOut: 'LIQUIDATED' });
+  alertUser(`LIQUIDATED ${dispCoin(t.coin)}: ${money(pnl, t.r)}`, 'bad');
+}
+// Phone was closed or asleep: first replay the real 1-minute candles we missed (same rules as the server), so a stop hit an hour ago
+// is booked at the stop price and time — not at whatever the price is now.
+const LIVE = new Map(), T_BOOT = Date.now(), LAST_ON = +(localStorage.getItem('ps_tick') || 0); let lastBeat = 0;
+async function catchUp(t) {
+  LIVE.set(t.id, -1);                                                        // busy
+  const seen = LIVE.get('at' + t.id) || LAST_ON, from = Math.ceil(Math.max(seen, t.status === 'PENDING' ? placedAt(t) : t.openTime || 0, Date.now() - 3 * 864e5) / 6e4) * 6e4; let ch = false;
+  try {
+    if (Date.now() - from > 12e4) {
+      const bars = (await rawCandles(t.coin, '1m', from, Date.now())).map(toBar).filter(goodBar).filter(b => b.timestamp >= from && b.timestamp + 6e4 <= Date.now()), cur = trades.find(x => x.id === t.id);
+      if (cur && (isPos(cur) || cur.status === 'PENDING')) ch = replayBars(cur, bars);
+    }
+  } catch (e) { }
+  LIVE.set(t.id, Date.now()); if (ch) { persistTrades(); st.levelsSig = null; renderLevels(); updateBadges(); if (st.sheet === 'positions') renderPositions(); }
+}
+function replayBars(t, bars) {                                               // oldest first; stop and target inside one candle = stop (worst case)
+  let ch = false;
+  for (const b of bars) {
+    const at = b.timestamp + 6e4, d = t.dir;
+    if (t.status === 'PENDING') { if (d === 1 ? b.low <= t.limit : b.high >= t.limit) { fillPos(t, t.limit, at); ch = true; alertUser(`Limit filled while you were away: ${dispCoin(t.coin)} at ${fpc(t.limit, t.coin)}`, 'info'); } continue; }
+    if (!isPos(t)) break;
+    const bad = (v) => d === 1 ? b.low <= v : b.high >= v, good = (v) => d === 1 ? b.high >= v : b.low <= v, R = Math.abs(t.entry - t.initStop) || 1e-12, best = d === 1 ? b.high : b.low, worst = d === 1 ? b.low : b.high;
+    t.mfe = Math.max(t.mfe || 0, (best - t.entry) * d / R); t.mae = Math.min(t.mae || 0, (worst - t.entry) * d / R);
+    if (stepExit(t, bad, good, (v) => d === 1 ? Math.min(v, b.open) : Math.max(v, b.open), at)) ch = true;
+    if (isPos(t) && trailTo(t, best)) ch = true;
+  }
+  return ch;
+}
+// one exit check, shared by live prices and replayed candles
+function stepExit(t, bad, good, fillAt, at) {
+  const d = t.dir, liqFirst = t.liq && (d === 1 ? t.liq >= t.stop : t.liq <= t.stop); let ch = false;
+  if (liqFirst && bad(t.liq)) { liquidate(t, at); return true; }
+  if (bad(t.stop)) { let px = fillAt(t.stop); if (t.liq) px = d === 1 ? Math.max(px, t.liq) : Math.min(px, t.liq); closePart(t, t.left, px, t.trailOn ? 'Trailing stop' : t.stop === t.initStop ? 'Stop' : 'Stop (moved)', false, at); return true; }
+  if (t.tpMode === 'plan') {
+    if (!t.tp1Done && good(t.tp1)) { closePart(t, 0.5, t.tp1, 'TP1', true, at); t.tp1Done = true; modLog(t, 'stop', t.stop, t.entry, 'TP1 rule'); t.stop = t.entry; ch = true; alertUser(`${dispCoin(t.coin)}: TP1 hit — half closed, stop moved to entry`, 'trim'); }
+    if (t.tp1Done && isPos(t) && !t.trailAfterTp1 && good(t.tp2)) { closePart(t, t.left, t.tp2, 'TP2', true, at); ch = true; }
+  } else if (t.tpMode === 'single' && t.tp && good(t.tp)) { closePart(t, t.left, t.tp, 'TP', true, at); ch = true; }
+  return ch;
+}
+function trailTo(t, px) {
+  const d = t.dir; if (!((t.tpMode === 'trail' || (t.trailAfterTp1 && t.tp1Done)) && t.trailDist > 0)) return false;
+  t.trailBest = t.trailBest == null ? px : (d === 1 ? Math.max(t.trailBest, px) : Math.min(t.trailBest, px)); const ns = t.trailBest - d * t.trailDist;
+  if ((d === 1 ? ns > t.stop : ns < t.stop) && Math.abs(ns - t.stop) >= t.trailDist * 0.1) { t.stop = +ns.toPrecision(10); t.trailOn = true; return true; } return false;
 }
 let lastFundHour = Math.floor(Date.now() / 36e5);
 function posTick() {
   let ch = false;
   for (const t of trades) {
-    if (t.status === 'PENDING') { const px = mid(t.coin); if (px != null && (t.dir === 1 ? px <= t.limit : px >= t.limit)) { fillPos(t, t.limit); ch = true; alertUser(`Limit filled: ${dispCoin(t.coin)} ${t.dir === 1 ? 'long' : 'short'} at ${fpc(t.limit, t.coin)}`, 'info'); } continue; }
-    if (!isPos(t)) continue;
-    const px = mid(t.coin); if (px == null) continue;
+    if (t.status !== 'PENDING' && !isPos(t)) continue;
+    const lv = LIVE.get(t.id) || 0; if (lv === -1) continue;
+    if (Date.now() - lv > 9e4) { if (Sync.ok() && Sync.state !== 'live' && Date.now() - T_BOOT < 12e3) continue; if (lv) LIVE.set('at' + t.id, lv); catchUp(t); continue; }
+    const px = mid(t.coin); if (px == null) continue; LIVE.set(t.id, Date.now());
+    if (t.status === 'PENDING') { if (t.dir === 1 ? px <= t.limit : px >= t.limit) { fillPos(t, t.limit); ch = true; alertUser(`Limit filled: ${dispCoin(t.coin)} ${t.dir === 1 ? 'long' : 'short'} at ${fpc(t.limit, t.coin)}`, 'info'); } continue; }
     const d = t.dir, R = Math.abs(t.entry - t.initStop) || 1e-12;
     t.mfe = Math.max(t.mfe || 0, (px - t.entry) * d / R); t.mae = Math.min(t.mae || 0, (px - t.entry) * d / R);
-    if (t.liq && (d === 1 ? px <= t.liq : px >= t.liq)) { t.realised = (t.realised || 0) - t.margin * t.left; t.left = 0; const pnl = t.realised - t.notional * t.feeIn; Object.assign(t, { status: 'CLOSED', exit: px, exitTime: Date.now(), closeTime: Date.now(), closeDay: today(), pnl, r: pnl / t.riskUsd, reasonOut: 'LIQUIDATED' }); alertUser(`LIQUIDATED ${dispCoin(t.coin)}: ${money(pnl, t.r)}`, 'bad'); ch = true; continue; }
-    if (d === 1 ? px <= t.stop : px >= t.stop) { closePart(t, t.left, px, t.trailOn ? 'Trailing stop' : t.stop === t.initStop ? 'Stop' : 'Stop (moved)', false); ch = true; continue; }
-    if ((t.tpMode === 'trail' || (t.trailAfterTp1 && t.tp1Done)) && t.trailDist > 0) {
-      t.trailBest = t.trailBest == null ? px : (d === 1 ? Math.max(t.trailBest, px) : Math.min(t.trailBest, px));
-      const ns = t.trailBest - d * t.trailDist;
-      if ((d === 1 ? ns > t.stop : ns < t.stop) && Math.abs(ns - t.stop) >= t.trailDist * 0.1) { t.stop = +ns.toPrecision(10); t.trailOn = true; ch = true; }
-    }
-    if (t.tpMode === 'plan') {
-      if (!t.tp1Done && (d === 1 ? px >= t.tp1 : px <= t.tp1)) { closePart(t, 0.5, t.tp1, 'TP1', true); t.tp1Done = true; modLog(t, 'stop', t.stop, t.entry, 'TP1 rule'); t.stop = t.entry; ch = true; alertUser(`${dispCoin(t.coin)}: TP1 hit — half closed, stop moved to entry`, 'trim'); }
-      if (t.tp1Done && isPos(t) && !t.trailAfterTp1 && (d === 1 ? px >= t.tp2 : px <= t.tp2)) { closePart(t, t.left, t.tp2, 'TP2', true); ch = true; }
-    } else if (t.tpMode === 'single' && t.tp && (d === 1 ? px >= t.tp : px <= t.tp)) { closePart(t, t.left, t.tp, 'TP', true); ch = true; }
+    if (trailTo(t, px)) ch = true;
+    if (stepExit(t, (v) => d === 1 ? px <= v : px >= v, (v) => d === 1 ? px >= v : px <= v, () => px, Date.now())) ch = true;
   }
+  if (Date.now() - lastBeat > 1e4) { lastBeat = Date.now(); localStorage.setItem('ps_tick', lastBeat); checkRanOut(); }
   const h = Math.floor(Date.now() / 36e5);
-  if (h !== lastFundHour) { lastFundHour = h; for (const t of trades.filter(isPos)) { const fh = fundEveryH(t.coin); if (t.fundHour === h || h % fh !== 0) continue; t.fundHour = h; const c = st.ctxs[t.coin], fnd = t.coin === ui.coin && st.funding != null ? st.funding : c ? +c.funding : 0; t.funding = (t.funding || 0) - t.dir * t.notional * t.left * fnd * fh; } ch = true; }
+  if (h !== lastFundHour) { lastFundHour = h; for (const t of trades.filter(isPos)) { const fh = t.fundH || fundEveryH(t.coin); if (t.fundHour === h || h % fh !== 0) continue; t.fundHour = h; const c = st.ctxs[t.coin], fnd = t.coin === ui.coin && st.funding != null ? st.funding : c ? +c.funding : 0; t.funding = (t.funding || 0) - t.dir * t.notional * t.left * fnd * fh; } ch = true; }
   if (ch) { persistTrades(); st.levelsSig = null; renderLevels(); updateBadges(); if (st.sheet === 'positions') renderPositions(); if (st.sheet === 'trade') renderTicket(); }
   else if (st.sheet === 'positions') throttledPositions();
 }
@@ -2709,7 +2789,7 @@ function renderLevels() {
   if (ui.ind.plan) {
     if (t) {
       const px = mid(t.coin), mv = (v) => ((v - t.entry) / t.entry * t.dir * 100), sp = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%';
-      const u = upnl(t), roe = t.margin ? u / (t.margin * t.left) * 100 : 0;
+      const u = upnl(t), roe = t.margin ? u / t.margin * 100 : 0;
       lines = [{ k: 'entry', label: `${whose}ENTRY ${px != null ? sp(mv(px)) + ' · ROE ' + (roe >= 0 ? '+' : '−') + Math.abs(roe).toFixed(1) + '% · ' + money(u) : ''}`, v: t.entry, color: '#5aa2ff', solid: true },
         { k: 'stop', label: `${t.trailOn ? 'TRAIL STOP' : t.stop !== t.initStop ? 'STOP (moved)' : 'STOP'} ${sp(mv(t.stop))}`, v: t.stop, color: '#ef5350', drag: true }];
       if (t.tpMode === 'plan') { lines.push({ k: 'tp1', label: (t.tp1Done ? 'TP1 ✓ ' : 'TP1 50% ') + sp(mv(t.tp1)), v: t.tp1, color: t.tp1Done ? '#5a6476' : '#26a69a' }); if (!t.trailAfterTp1) lines.push({ k: 'tp2', label: 'TP2 ' + sp(mv(t.tp2)), v: t.tp2, color: '#26a69a' }); }
@@ -2719,10 +2799,10 @@ function renderLevels() {
       const c = tkCalc();
       if (c && !c.err && c.valid) {
         const mv = (v) => { const p = (v - c.fill) / c.fill * tk.dir * 100; return (p >= 0 ? '+' : '−') + Math.abs(p).toFixed(2) + '%'; };
-        lines = [{ k: 'entry', label: tk.type === 'limit' ? 'LIMIT' : 'ENTRY (market)', v: c.fill, color: '#5aa2ff', solid: true }, { k: 'stop', label: 'STOP ' + mv(c.stop), v: c.stop, color: '#ef5350', drag: true }];
-        if (tk.tpMode === 'plan') { lines.push({ k: 'tp1', label: 'TP1 50% ' + mv(c.tp1), v: c.tp1, color: '#26a69a' }); if (!tk.trailAfter) lines.push({ k: 'tp2', label: 'TP2 ' + mv(c.tp2), v: c.tp2, color: '#26a69a' }); }
+        lines = [{ k: 'entry', label: tk.type === 'limit' ? 'LIMIT' : 'ENTRY (market)', v: tk.type === 'limit' ? tk.limit : c.fill, color: '#5aa2ff', solid: true }, { k: 'stop', label: `STOP ${mv(c.stop)} · −$${c.riskUsd.toFixed(2)}`, v: c.stop, color: '#ef5350', drag: true }];
+        if (tk.tpMode === 'plan') { lines.push({ k: 'tp1', label: `TP1 50% ${mv(c.tp1)} · +$${(c.coins * Math.abs(c.tp1 - c.fill) / 2).toFixed(2)}`, v: c.tp1, color: '#26a69a' }); if (!tk.trailAfter) lines.push({ k: 'tp2', label: `TP2 ${mv(c.tp2)} · +$${(c.coins * Math.abs(c.tp2 - c.fill) / 2).toFixed(2)}`, v: c.tp2, color: '#26a69a' }); }
         else if (tk.tpMode === 'single' && tk.tp) lines.push({ k: 'tp', label: 'TP ' + mv(tk.tp), v: tk.tp, color: '#26a69a' });
-        lines.push({ k: 'liq', label: 'LIQ ' + mv(c.liq), v: c.liq, color: '#b48cff' });
+        lines.push({ k: 'liq', label: `LIQ ${mv(c.liq)} · −$${c.margin.toFixed(2)}`, v: c.liq, color: '#b48cff' });
       }
     }
     trades.filter(x => x.status === 'PENDING' && x.coin === ui.coin).forEach(o => { const p = st.last ? (o.limit - st.last) / st.last * 100 : null; lines.push({ k: 'ord' + o.id, label: `LIMIT ${o.dir === 1 ? 'BUY' : 'SELL'} $${(o.amt || o.margin || 0).toFixed(0)}${p != null ? ' · ' + (p >= 0 ? '+' : '−') + Math.abs(p).toFixed(2) + '% away' : ''}`, v: o.limit, color: '#f5b942' }); });
@@ -2747,7 +2827,7 @@ function renderLevels() {
 function onStopDragged(v) {
   const t = openTrade(), px = st.last;
   if (t) { if ((t.dir === 1 && v >= px) || (t.dir === -1 && v <= px)) toast('Stop must stay on the losing side of price'); else if (okOther(t, 'Move its stop')) { modLog(t, 'stop', t.stop, v); t.stop = v; persistTrades(); toast(`Stop moved to ${fp(v)}`); } }
-  else { const e = tkEntry(); if ((tk.dir === 1 && v >= e) || (tk.dir === -1 && v <= e)) toast('Stop must be below entry for long / above for short'); else { tk.stop = v; tk.stopSrc = 'dragged'; } }
+  else { const e = tkEntry(); if ((tk.dir === 1 && v >= e) || (tk.dir === -1 && v <= e)) toast('Stop must be below entry for long / above for short'); else { tk.stop = v; tk.stopSrc = 'set by you'; const c = tkCalc(); if (c && c.moved) toast(`Too far for ${c.lev}× — liquidation would come first. Lower the leverage to use that stop.`, 4500); } }
   st.levelsSig = null; if (st.quick) renderQuick(); else renderTicket(); analyze();
 }
 // kept for older code paths
@@ -2780,7 +2860,7 @@ function renderQuick() {
   const lv = Math.min(tk.lev, maxLev()); $('qLev').max = maxLev(); $('qLev').value = lv; $('qLevT').textContent = lv + '×';
   const g = $('qGo'), bad = pr.hard[0] || (settings.g.block && pr.guard[0]); g.className = 'btn ' + (L ? 'green' : 'red'); g.textContent = `${L ? 'Buy' : 'Sell'} limit at ${fp(tk.limit)}`; g.disabled = !!bad;
   const away = live ? (tk.limit - live) / live * 100 : 0, now = live && (L ? tk.limit >= live : tk.limit <= live);
-  $('qInfo').innerHTML = !c || c.err ? esc(c ? c.err : 'Waiting for price…') : bad ? `<b class="down">${esc(bad)}</b>` : `Position <b>$${c.notional.toFixed(2)}</b> · ${now ? '<b class="amber">fills right away</b>' : Math.abs(away).toFixed(2) + '% ' + (away < 0 ? 'below' : 'above') + ' price'} · stop <b class="down">${fp(c.stop)}</b> (${esc(tk.stopSrc || 'set by you')}) · lose <b class="down">$${c.riskUsd.toFixed(2)}</b> (${(c.riskUsd / eq * 100).toFixed(1)}%)${c.profit != null ? ` · make <b class="up">$${c.profit.toFixed(2)}</b>` : ''}${pr.guard.length ? `<br><span class="amber">Guard: ${esc(pr.guard[0])}</span>` : ''}`;
+  $('qInfo').innerHTML = !c || c.err ? esc(c ? c.err : 'Waiting for price…') : bad ? `<b class="down">${esc(bad)}</b>` : `Position <b>$${c.notional.toFixed(2)}</b> · ${now ? '<b class="amber">fills right away</b>' : Math.abs(away).toFixed(2) + '% ' + (away < 0 ? 'below' : 'above') + ' price'} · stop <b class="down">${fp(c.stop)}</b> (${esc(c.stopSrc || 'set by you')}) · lose <b class="down">$${c.riskUsd.toFixed(2)}</b> (${(c.riskUsd / eq * 100).toFixed(1)}%)${c.profit != null ? ` · make <b class="up">$${c.profit.toFixed(2)}</b>` : ''}${c.moved ? `<br><span class="amber">${esc(movedTxt(c))}</span>${c.keep ? ` <button class="linkbtn" data-lev="${c.keep}">Use ${c.keep}×</button>` : ''}` : pr.guard.length ? `<br><span class="amber">Guard: ${esc(pr.guard[0])}</span>` : ''}`;
   st.levelsSig = null; renderLevels();
 }
 $('plusBtn').addEventListener('click', () => { if (plusPx) openQuick(plusPx); });
@@ -2788,6 +2868,7 @@ $('quick').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.q === 'x') closeQuick(); else if (b.dataset.q === 'up' || b.dataset.q === 'dn') { const t = Math.max(tickOf(), tk.limit * 0.0005); tk.limit = +fp(tk.limit + (b.dataset.q === 'up' ? t : -t)); tk.stop = null; renderQuick(); }
   else if (b.dataset.q === 'more') { const keep = { dir: tk.dir, limit: tk.limit, stop: tk.stop, stopSrc: tk.stopSrc, lev: tk.lev, amt: tk.amt }; closeQuick(); Object.assign(tk, keep, { type: 'limit', coin: ui.coin }); UI.nav('trade'); }
+  else if (b.dataset.lev) { tk.lev = +b.dataset.lev; tk.conf = null; renderQuick(); }
   else if (b.dataset.a) { tk.amt = +b.dataset.a; localStorage.setItem('ps_amt', tk.amt); renderQuick(); } else if (b.dataset.v) { tk.dir = +b.dataset.v; tk.stop = null; renderQuick(); }
   else if (b.id === 'qGo') { const n = trades.length; tkSubmit(); if (trades.length > n) { st.quickOld = { type: 'market', sizeBy: (st.quickOld || {}).sizeBy || 'amt' }; closeQuick(); } }
 });
@@ -2815,7 +2896,7 @@ function renderPositions() {
   if (pTab === 'pos') {
     const list = trades.filter(t => isPos(t) && inView(t));
     body.innerHTML = list.map(t => {
-      const px = mid(t.coin), u = upnl(t), r = u / t.riskUsd, here = t.coin === ui.coin, v = here && st.verdict, roe = t.margin ? u / (t.margin * t.left) * 100 : 0, mvp = px != null ? (px - t.entry) / t.entry * t.dir * 100 : null;
+      const px = mid(t.coin), u = upnl(t), r = u / t.riskUsd, here = t.coin === ui.coin, v = here && st.verdict, roe = t.margin ? u / t.margin * 100 : 0, mvp = px != null ? (px - t.entry) / t.entry * t.dir * 100 : null;
       return `<div class="pos" style="border-color:${u >= 0 ? 'rgba(38,166,154,.5)' : 'rgba(239,83,80,.5)'}">
         <div class="hd"><span class="tag ${t.dir === 1 ? 'l' : 's'}">${t.dir === 1 ? 'LONG' : 'SHORT'} ${t.lev}×</span><b>${esc(dispCoin(t.coin))}</b>${chgTag(t.coin)}${venueTag(t)}<span class="tag n">${t.src === 'bot' ? 'bot' + (t.sig && t.sig.score != null ? ' · ' + t.sig.score : '') : t.src === 'tool' ? 'Radar' : 'own'}</span><span class="spacer"></span><b class="num ${cls(u)}">${money(u, r)}</b></div>
         <div class="pnl-line"><b class="num ${cls(roe)}">${roe >= 0 ? '+' : '−'}${Math.abs(roe).toFixed(1)}% ROE</b><span class="num ${cls(mvp)}">price ${mvp != null ? (mvp >= 0 ? '+' : '−') + Math.abs(mvp).toFixed(2) + '%' : '--'}</span><span class="num">${fr(r)}</span>${!isMine(t) && ownerName(t) ? `<span class="tag n">${esc(ownerName(t))}'s trade</span>` : ''}</div>
@@ -2824,7 +2905,7 @@ function renderPositions() {
         ${(() => { const n = t.margin * t.left * t.lev, g = (p) => n * (p - t.entry) / t.entry * t.dir; if (t.tpMode === 'single') return `<div class="verd">At TP: <b class="up">+$${g(t.tp).toFixed(2)}</b> before fees</div>`; if (t.tpMode !== 'plan') return ''; if (t.tp1Done) return `<div class="verd">At TP2: <b class="up">+$${g(t.tp2).toFixed(2)}</b> more, before fees</div>`; const a = g(t.tp1) / 2, b = g(t.tp2) / 2; return `<div class="verd">TP1 (sells half): <b class="up">+$${a.toFixed(2)}</b> · then TP2: <b class="up">+$${b.toFixed(2)}</b> · total <b class="up">+$${(a + b).toFixed(2)}</b> before fees</div>`; })()}
         ${v ? `<div class="verd">Tool says: <b class="${v.level >= 3 ? 'down' : v.level >= 1 ? 'amber' : 'up'}">${esc(v.action)}</b> — ${esc(v.reason)}</div>` : `<div class="verd">${esc(t.setup)}${t.grade ? ' · ' + t.grade : ''}${t.reason ? ' · “' + esc(t.reason) + '”' : ''}</div>`}
         <div class="acts5"><button onclick="UI.partial(${t.id},.25)">25%</button><button onclick="UI.partial(${t.id},.5)">50%</button><button onclick="UI.partial(${t.id},.75)">75%</button><button class="x" onclick="UI.partial(${t.id},1)">Close</button><button onclick="UI.editLv(${t.id})">TP/SL</button></div>
-        <div class="acts3"><button onclick="UI.showTrade(${t.id})">Show chart</button><button onclick="UI.openVenue('${esc(t.coin)}')">${isBN(t.coin) ? 'Binance' : 'Pump.fun'} ↗</button><button onclick="UI.markReal(${t.id})">${t.real ? 'Real ✓' : 'Took it real?'}</button></div>
+        <div class="acts3"><button onclick="UI.showTrade(${t.id})">Show chart</button><button onclick="UI.copyTrade(${t.id})">Copy text</button><button onclick="UI.markReal(${t.id})">${t.real ? 'Real ✓' : 'Took it real?'}</button></div>
       </div>`;
     }).join('') || '<div class="empty">No open positions. Open one from the Trade tab or copy a bot signal.</div>';
   } else if (pTab === 'ord') {
@@ -2915,15 +2996,15 @@ function pnlHtml() {
   const cell = (v, n) => n ? `<span class="num ${cls(v)}">${(v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2)}</span>` : '<span class="muted">·</span>';
   const rows = days.map(d => { const L = all.filter(t => keyOf(t.closeDay) === d), o = aggT(L.filter(t => srcGroup(t) !== 'bot')), c = aggT(L.filter(t => srcGroup(t) === 'bot')), z = botIn(d);
     return `<tr><td>${label(d)}</td><td>${cell(o.pnl, o.n)}</td><td>${cell(c.pnl, c.n)}</td><td>${cell(z ? z.pnl : 0, z ? z.n : 0)}</td></tr>`; }).join('');
-  const names = [...new Set(everyone.map(t => ownerName(t) || 'Before names were added'))];
+  const nm = (t) => people().get(pKey(ownerName(t))) || 'Before names were added', names = [...new Set(everyone.map(nm))];
   return seg +
     `<div class="card"><h4><span>${wView === 'all' ? 'Total, everyone' : wView === 'me' ? 'Your total' : esc(people().get(wView) || '') + "'s total"}</span><b class="num ${cls(tot.pnl)}">${tot.n ? money(tot.pnl) : '—'}</b></h4>
       ${pnlRow(GROUP_NAME.own, g.own)}${pnlRow(GROUP_NAME.radar, g.radar)}${pnlRow(GROUP_NAME.bot, g.bot)}
       <div class="hr"></div>${RP ? pnlRow('Research account (paper)', RP, 'research rules, $500') : ''}${P ? pnlRow(GROUP_NAME.auto, P, 'its own $500 paper account') : `<div class="small">${settings.srv ? 'Loading the bot\'s numbers…' : 'Connect the data address in Settings to see the bot\'s own P&L.'}</div>`}
       <div class="verdict-box">${esc(verdict)}</div></div>` +
-    (names.length > 1 ? `<div class="card"><h4>By person</h4>${names.map(p => pnlRow(esc(pKey(p) === meKey() ? p + ' (you)' : p), aggT(everyone.filter(t => (ownerName(t) || 'Before names were added') === p)))).join('')}</div>` : '') +
+    (names.length > 1 ? `<div class="card"><h4>By person</h4>${names.map(p => pnlRow(esc(pKey(p) === meKey() ? p + ' (you)' : p), aggT(everyone.filter(t => nm(t) === p)))).join('')}</div>` : '') +
     `<div class="card"><h4><span>${pnlGrain === 'day' ? 'Day by day' : pnlGrain === 'week' ? 'Week by week' : 'Month by month'}</span><span class="seg">${[['day', 'Days'], ['week', 'Weeks'], ['month', 'Months']].map(([k, l]) => `<button class="${pnlGrain === k ? 'on' : ''}" onclick="UI.pnlGrain('${k}')">${l}</button>`).join('')}</span></h4><table class="pnl-tbl"><tr><th>${pnlGrain === 'day' ? 'Day' : pnlGrain === 'week' ? 'Week of' : 'Month'}</th><th>Own + Radar</th><th>Copied bot</th><th>Bot automatic</th></tr>${rows || '<tr><td colspan="4" class="muted">No closed trades yet</td></tr>'}</table>
-      <div class="small" style="margin-top:6px">Days run midnight to midnight on your phone's clock. "Bot automatic" is the bot's own paper account and is not your money.</div></div>`;
+      <div class="small" style="margin-top:6px">Days run midnight to midnight, Indian time. "Bot automatic" is the bot's own paper account and is not your money.</div></div>`;
 }
 function realVsPaper(list) {
   const r = list.filter(t => t.real); if (!r.length) return '<div class="card"><h4>Real vs paper</h4><div class="small">Tap “Took it real?” on a trade you also placed with real money (add your real fill prices if they differ). This shows how close real results are to paper.</div></div>';
@@ -3011,7 +3092,7 @@ async function renderSignals() {
         <div class="verd">${esc(s.style)} · confidence <b>${esc(s.tier)}</b> · setup record <b class="st-${s.combo.status}">${s.combo.status}</b> (${s.combo.n} trades, ${s.combo.mean >= 0 ? '+' : ''}${Math.round(s.combo.mean * 100)}% of risk avg)<br>${(s.why || []).map(esc).join(' · ')}</div>
         ${s.ai ? `<div class="ai ai-${esc(s.ai.v)}"><span class="ai-v">AI · ${esc(s.ai.v.toUpperCase())} <span class="num">${s.ai.c}%</span></span> ${esc(s.ai.why)}${s.ai.risks && s.ai.risks.length ? `<div class="small">Risks: ${s.ai.risks.map(esc).join(' · ')}</div>` : ''}</div>` : ''}
         <div class="small">${ago(s.t)} ago${s.movedR != null ? ` · now ${fr(s.movedR)}` : ''}${b.pos ? ` · ${s.fam === 'research' ? 'Research account' : 'bot'} took it: $${b.risk} risk at ${b.lev}×` : b.skip ? ` · ${s.fam === 'research' ? 'Research account' : 'bot'} skipped: ${esc(b.skip)}` : ''}${s.result ? ` · result ${fr(+s.result.std)}` : s.status === 'void' ? ' · void' : ''}</div>
-        <div class="acts2"><button onclick="UI.copySig('${s.id}')">Copy to ticket</button><button onclick="UI.pumpSig('${s.id}')">Copy for ${isBN(s.coin) ? 'Binance' : 'Pump.fun'}</button></div></div>`;
+        <div class="acts2"><button onclick="UI.copySig('${s.id}')">Copy to ticket</button><button onclick="UI.pumpSig('${s.id}')">Copy text</button></div></div>`;
     }).join('') || `<div class="empty">${sgFilter === 'proven' ? 'No proven-edge signals yet. A setup needs 30+ paper trades with profit after fees before it shows here. Try “All signals”.' : 'No signals yet — the server is still loading history.'}</div>`;
   } catch (e) { body.innerHTML = `<div class="bad-box">Can't reach your server (${esc(e.message)}). Check the address/key in Settings.</div>`; }
 }
@@ -3111,59 +3192,70 @@ async function renderLab() {
     }
   } catch (e) { body.innerHTML = `<div class="bad-box">Can't reach your server (${esc(e.message)}).</div>`; }
 }
-// ---------------- trading battle ----------------
-// Everyone against everyone, for ever: you, your friend and the bots. Same rules, separate wallets.
-// Score = % change of the whole wallet (open trades included, after fees and funding) since the week or month began, Indian time.
-let btPer = 'week', btOpen = null;
-const IST = 330 * 6e4, istDayOf = (t) => new Date(t + IST).toISOString().slice(0, 10);
-function btPeriod(type) {
-  const n = new Date(Date.now() + IST), day = n.toISOString().slice(0, 10), dow = (n.getUTCDay() + 6) % 7, wk = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - dow)), mo = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1));
-  if (type === 'all') return { key: 'all', t0: 0, t1: null, min: 20 };
-  return type === 'week' ? { key: wk.toISOString().slice(0, 10), t0: wk.getTime() - IST, t1: wk.getTime() + 7 * 864e5 - IST, min: 3 } : { key: day.slice(0, 7), t0: mo.getTime() - IST, t1: Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1) - IST, min: 10 };
+// ---------------- trading battle: the two of you ----------------
+// Score = profit or loss after fees and funding ÷ the money put in this month ($100 + whatever was added). So adding money never helps your score.
+let btPer = 'month';
+const MIN_N = { week: 3, month: 10 };
+function btPeriod(type, at = Date.now()) {
+  const n = new Date(at + IST), dow = (n.getUTCDay() + 6) % 7, wk = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - dow), mo = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1);
+  if (type === 'all') return { key: 'all', t0: SEASON0, t1: null, min: 0 };
+  return type === 'week' ? { key: new Date(wk).toISOString().slice(0, 10), t0: wk - IST, t1: wk + 7 * 864e5 - IST, min: MIN_N.week } : { key: new Date(mo).toISOString().slice(0, 7), t0: mo - IST, t1: Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1) - IST, min: MIN_N.month };
 }
-const BOT_LIST = { brain: 'Brain', aggressive: 'Aggressive', flat: 'Flat', research: 'Research' };
-function battleRows(type) {
-  const P = btPeriod(type), A = Sync.arena || {}, mk = A.marks && A.marks[type] && A.marks[type].key === P.key ? A.marks[type].eq || {} : {}, rows = [];
-  const dropOf = (pts) => { let pk = 0, dd = 0; for (const v of pts) { pk = Math.max(pk, v); if (pk > 0) dd = Math.max(dd, (pk - v) / pk); } return dd * 100; };
-  const curve = (id) => { const c = A.curve && A.curve[id]; return c ? (Array.isArray(c) ? c : Object.values(c)).filter(x => x && x[0] >= P.t0).map(x => +x[1]) : []; };
+function monthsSince(k) { const out = []; let t = SEASON0; const now = istMonth(Date.now()); for (let i = 0; i < 400; i++) { const m = istMonth(t); out.push(m); if (m >= now) break; const d = new Date(m + '-01T00:00:00Z'); t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - IST; } return out; }
+function battleRows(type, at = Date.now()) {
+  const P = btPeriod(type, at), live = !P.t1 || P.t1 > Date.now(), rows = [];
+  const dropOf = (pts) => { let pk = 0, dd = 0; for (const v of pts) { pk = Math.max(pk, v); if (pk > 0) dd = Math.max(dd, (pk - v) / pk); } return Math.min(100, dd * 100); };
   for (const [k, name] of people()) {
-    const w = walletOf(k), L = w.closed.filter(t => (t.closeTime || t.exitTime || 0) >= P.t0), before = w.closed.filter(t => (t.closeTime || t.exitTime || 0) < P.t0).reduce((a, t) => a + t.pnl, 0);
-    const e0 = type === 'all' ? w.start : +mk[k] || w.start + before; let e = e0; const steps = [e0]; [...L].sort((a, b) => a.closeTime - b.closeTime).forEach(t => { e += t.pnl; steps.push(e); }); steps.push(w.eq);
-    const gw = L.filter(t => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -L.filter(t => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
-    rows.push({ id: k, name, me: k === meKey(), e0, eq: w.eq, n: L.length, w: L.filter(t => t.pnl > 0).length, gw, gl, dd: Math.max(dropOf(steps), dropOf(curve(k))), open: w.open.length });
+    const w = walletOf(k), L = w.done.filter(t => closedAt(t) >= P.t0 && (!P.t1 || closedAt(t) < P.t1)).sort((a, b) => closedAt(a) - closedAt(b)), floating = live ? w.open.reduce((a, t) => a + upnl(t), 0) : 0;
+    const put = type === 'all' ? monthsSince().reduce((a, m) => a + MONTH_CASH + addedIn(k, m), 0) : MONTH_CASH + addedIn(k, istMonth(P.t1 - 1 < Date.now() ? P.t1 - 1 : Math.max(P.t0, Date.now())));
+    const net = L.reduce((a, t) => a + t.pnl, 0); let e = put; const steps = [put, ...L.map(t => e += t.pnl)]; if (floating) steps.push(put + net + floating);
+    const gw = L.filter(t => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -L.filter(t => t.pnl < 0).reduce((a, t) => a + t.pnl, 0), won = L.filter(t => t.pnl > 0).length, n = L.length, pnl = net + floating;
+    rows.push({ id: k, name, me: k === meKey(), w, n, put, pnl, ret: pnl / put * 100, ok: n >= P.min, win: n ? won / n * 100 : null, pf: gl > 0 ? gw / gl : gw > 0 ? 99 : null, dd: dropOf(steps), open: live ? w.open.length : 0 });
   }
-  for (const a of (st.brainSum && st.brainSum.accounts) || []) {
-    if (!BOT_LIST[a.id]) continue; const pd = a.periods && a.periods[type === 'all' ? 'all' : type] || { n: 0, w: 0 }; let e0 = a.start; if (type !== 'all') { for (const [t, v] of a.curve || []) { if (t <= P.t0) e0 = v; else break; } e0 = +mk['bot:' + a.id] || e0; }
-    rows.push({ id: 'bot:' + a.id, name: BOT_LIST[a.id], bot: a.id, e0, eq: a.equity, n: pd.n, w: pd.w, gw: pd.gw || 0, gl: pd.gl || 0, dd: type === 'all' ? a.maxDD : dropOf([e0, ...(a.curve || []).filter(x => x[0] >= P.t0).map(x => x[1]), a.equity]), open: a.open });
-  }
-  rows.forEach(r => { r.pnl = r.eq - r.e0; r.ret = r.e0 > 0 ? r.pnl / r.e0 * 100 : 0; r.ok = r.n >= P.min; r.pf = r.gl > 0 ? r.gw / r.gl : r.gw > 0 ? 99 : null; r.win = r.n ? r.w / r.n * 100 : null; });
   rows.sort((a, b) => b.ok - a.ok || b.ret - a.ret); return { P, rows };
 }
+// every finished week and month is worked out again from the trades themselves, so both phones always show the same winners
+function finished(type) { const out = []; for (let at = SEASON0, i = 0; i < 600; i++) { const P = btPeriod(type, at); if (P.t1 > Date.now()) break; const r = battleRows(type, at); if (r.rows.some(x => x.n)) out.push({ type, ...r, win: (r.rows.find(x => x.ok) || {}).id || null }); at = P.t1 + 1; } return out; }
 const sgP = (v, d = 2) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d) + '%', sgD = (v) => (v >= 0 ? '+$' : '−$') + Math.abs(v).toFixed(2);
+const monthName = (m, o = { month: 'long', year: 'numeric' }) => new Date(m + '-15T00:00:00').toLocaleDateString([], o);
 function leftTxt(t1) { const h = Math.max(0, (t1 - Date.now()) / 36e5); return h >= 48 ? Math.floor(h / 24) + ' days' : h >= 1 ? Math.floor(h) + ' h' : Math.ceil(h * 60) + ' min'; }
-async function renderBattle(body) {
-  if (settings.srv && (!st.brainSum || Date.now() - (st.brainSumAt || 0) > 60000)) { st.brainSumAt = Date.now(); if (!st.brainSum) body.innerHTML = '<div class="empty">Loading the battle…</div>'; try { st.brainSum = await srv('/api/summary'); } catch (e) { } if (lbTab !== 'battle') return; }
-  const seg = `<div class="seg">${[['week', 'This week'], ['month', 'This month'], ['all', 'All time'], ['win', 'Winners']].map(([k, l]) => `<button class="${btPer === k ? 'on' : ''}" onclick="UI.bt('${k}')">${l}</button>`).join('')}</div>`;
+const OUT_AT = 1;                                                           // "ran out" = less than $1 left and nothing open
+function checkRanOut() { if (!meKey() || (Sync.ok() && Sync.state !== 'live')) return; const w = walletOf('me'), mo = istMonth(Date.now()); if (w.eq < OUT_AT && !w.open.length && w.closed.length && Sync.addTopup({ type: 'out', key: meKey(), name: canonName(settings.userName), month: mo, t: Date.now(), before: +w.eq.toFixed(2) })) { Sync.act(`ran out of money in ${monthName(mo)}`, `out_${meKey()}_${mo}`); alertUser('Your wallet is empty. You can add up to $100 this month in Lab → Battle.', 'bad'); } }
+function addMoney(v) {
+  const mo = istMonth(Date.now()), left = ADD_MAX - addedIn('me', mo), amt = Math.min(v, left); if (!meKey()) { toast('Add your name in Settings first'); return; } if (!(amt > 0)) { toast('You already added $100 this month'); return; }
+  const w = walletOf('me'); if (!confirm(`Add $${amt} to your ${monthName(mo)} wallet? You can't take it back, and your score will be measured on $${(w.put + amt).toFixed(0)}.`)) return;
+  Sync.addTopup({ type: 'add', key: meKey(), name: canonName(settings.userName), month: mo, amt, t: Date.now(), before: +w.eq.toFixed(2) }); Sync.act(`added $${amt} to the ${monthName(mo)} wallet (had $${w.eq.toFixed(2)})`, 'add' + Date.now()); toast(`$${amt} added`); st.levelsSig = null; renderLab();
+}
+function moneyCard(rows) {
+  const mo = istMonth(Date.now()), me = rows.find(r => r.me);
+  const log = Object.values(Sync.topups || {}).filter(x => x && x.t).sort((a, b) => b.t - a.t).slice(0, 30), left = me ? ADD_MAX - me.w.added : 0;
+  const line = (r) => `<div class="card"><h4><span>${esc(r.name)}${r.me ? ' (you)' : ''}</span><b class="num">$${Math.max(0, r.w.eq).toFixed(2)}</b></h4>
+    <div class="row"><span>Started ${monthName(mo, { month: 'long' })} with</span><b class="num">$${MONTH_CASH}.00</b></div><div class="row"><span>Added this month</span><b class="num">$${r.w.added.toFixed(0)} of $${ADD_MAX}</b></div>
+    <div class="row"><span>Profit or loss this month</span><b class="num ${cls(r.w.eq - r.w.put)}">${sgD(r.w.eq - r.w.put)}</b></div><div class="row"><span>Free to trade</span><b class="num">$${r.w.avail.toFixed(2)}</b></div>
+    <div class="row"><span>Carried from earlier months</span><b class="num ${cls(r.w.carried)}">${sgD(r.w.carried)}</b></div><div class="row"><span>Running total since the start</span><b class="num ${cls(r.w.carried + r.w.eq - r.w.put)}">${sgD(r.w.carried + r.w.eq - r.w.put)}</b></div>
+    ${r.me ? (left > 0 ? `<div class="small" style="margin:8px 0 5px">Add money (up to $${left} more this month)</div><div class="chips">${[...new Set([25, 50, 100].filter(v => v < left).concat(left))].map(v => `<button onclick="UI.addMoney(${v})">+ $${v}</button>`).join('')}</div>` : '<div class="small" style="margin-top:6px">You have used all $100 of extra money this month.</div>') : ''}</div>`;
+  return rows.slice().sort((a, b) => b.me - a.me).map(line).join('') + `<div class="card"><h4>Money log</h4>${log.map(x => `<div class="row"><span>${new Date(x.t).toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${esc(canonName(x.name))}</span><b>${x.type === 'out' ? '<span class="down">ran out of money</span>' : `added $${(+x.amt).toFixed(0)} <span class="muted">· had $${(+x.before || 0).toFixed(2)}</span>`}</b></div>`).join('') || '<div class="small">Nobody has added money or run out yet.</div>'}</div>`;
+}
+function renderBattle(body) {
+  const seg = `<div class="seg">${[['week', 'Week'], ['month', 'Month'], ['all', 'All time'], ['money', 'Money'], ['win', 'Winners']].map(([k, l]) => `<button class="${btPer === k ? 'on' : ''}" onclick="UI.bt('${k}')">${l}</button>`).join('')}</div>`;
   const join = !meKey() ? `<div class="warn-box">Add your name in ⚙️ Settings → Live sync to join the battle.</div>` : people().size < 2 ? `<div class="warn-box">Waiting for your friend: they need the latest app, their own name and the same room code.</div>` : '';
-  const names = (id) => id && id.startsWith('bot:') ? BOT_LIST[id.slice(4)] || id : (people().get(id) || id);
+  if (btPer === 'money') { body.innerHTML = seg + join + moneyCard(battleRows('month').rows); return; }
   if (btPer === 'win') {
-    const W = Object.values((Sync.arena && Sync.arena.winners) || {}).sort((a, b) => b.t - a.t), cups = {}; W.forEach(w => { if (w.win) { const c = cups[w.win] || (cups[w.win] = { week: 0, month: 0 }); c[w.type]++; } });
-    body.innerHTML = seg + join + `<div class="card"><h4>Trophies</h4>${Object.entries(cups).sort((a, b) => b[1].month * 4 + b[1].week - a[1].month * 4 - a[1].week).map(([id, c]) => `<div class="row"><span>${esc(names(id))}</span><b>🏆 ${c.month} month${c.month === 1 ? '' : 's'} · 🥇 ${c.week} week${c.week === 1 ? '' : 's'}</b></div>`).join('') || '<div class="small">No finished week yet. The first winner is decided on Monday at midnight.</div>'}</div>` +
-      W.slice(0, 24).map(w => `<div class="card"><h4><span>${w.type === 'week' ? 'Week of ' + new Date(w.key + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) : new Date(w.key + '-01T00:00:00').toLocaleDateString([], { month: 'long', year: 'numeric' })}</span><span class="small">${w.win ? 'won by ' + esc(names(w.win)) : 'nobody qualified'}</span></h4>${Object.values(w.ranks || {}).map((r, i) => `<div class="row"><span>${r.ok ? i + 1 + '.' : '–'} ${esc(r.name)}${r.bot ? ' · bot' : ''}</span><b class="num ${cls(r.ret)}">${sgP(r.ret)} <span class="muted">· ${r.n} trades</span></b></div>`).join('')}</div>`).join('');
+    const W = [...finished('month'), ...finished('week')].sort((a, b) => b.P.t1 - a.P.t1), PP = people(), cups = new Map([...PP.keys()].map(k => [k, { week: 0, month: 0 }])); W.forEach(w => { if (w.win) cups.get(w.win)[w.type]++; });
+    body.innerHTML = seg + join + `<div class="card"><h4>Trophies</h4>${[...cups].sort((a, b) => b[1].month * 4 + b[1].week - a[1].month * 4 - a[1].week).map(([id, c]) => `<div class="row"><span>${esc(PP.get(id))}</span><b>🏆 ${c.month} month${c.month === 1 ? '' : 's'} · 🥇 ${c.week} week${c.week === 1 ? '' : 's'}</b></div>`).join('')}${W.length ? '' : '<div class="small">No finished week with trades yet.</div>'}</div>` +
+      W.slice(0, 40).map(w => `<div class="card"><h4><span>${w.type === 'week' ? 'Week of ' + new Date(w.P.key + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) : monthName(w.P.key)}</span><span class="small">${w.win ? 'won by ' + esc(PP.get(w.win)) : 'nobody qualified'}</span></h4>${w.rows.map((r, i) => `<div class="row"><span>${r.ok ? i + 1 + '.' : '–'} ${esc(r.name)}</span><b class="num ${cls(r.ret)}">${sgP(r.ret)} · ${sgD(r.pnl)} <span class="muted">· ${r.n} trades</span></b></div>`).join('')}</div>`).join('');
     return;
   }
-  const { P, rows } = battleRows(btPer), hum = rows.filter(r => !r.bot), medal = ['🥇', '🥈', '🥉']; let pos = 0;
-  const top = (f, fmt) => { const L = rows.filter(r => r.ok && f(r) != null && isFinite(f(r))).sort((a, b) => f(b) - f(a)); return L.length ? `${esc(L[0].name)} · ${fmt(L[0])}` : 'nobody yet'; };
-  const me = hum.find(r => r.me), fr2 = hum.filter(r => !r.me);
+  const { P, rows } = battleRows(btPer), medal = ['🥇', '🥈', '🥉']; let pos = 0;
+  const me = rows.find(r => r.me), fr2 = rows.filter(r => !r.me);
   body.innerHTML = seg + join +
-    `<div class="small" style="display:flex;justify-content:space-between"><span>${P.t1 ? `Ends in <b>${leftTxt(P.t1)}</b>, then a new ${btPer} starts` : 'Since everyone started with their first wallet'}</span><span>${Sync.state === 'live' ? 'live' : 'sync ' + esc(Sync.state)}</span></div>` +
+    `<div class="small" style="display:flex;justify-content:space-between"><span>${P.t1 ? `Ends in <b>${leftTxt(P.t1)}</b>, then a new ${btPer} starts` : 'Since 20 December 2026'}</span><span>${Sync.state === 'live' ? 'live' : 'sync ' + esc(Sync.state)}</span></div>` +
     rows.map(r => { const p = r.ok ? pos++ : -1, need = P.min - r.n;
-      return `<div class="bt-row ${r.me ? 'me' : ''} ${p === 0 ? 'first' : ''} ${r.ok ? '' : 'wait'}"><div class="bt-pos">${p >= 0 ? medal[p] || p + 1 : '–'}</div><div class="bt-name">${esc(r.name)}${r.me ? '<span class="tag n">you</span>' : r.bot ? '<span class="tag fam-r">bot</span>' : ''}</div><div class="bt-ret num ${cls(r.ret)}">${sgP(r.ret)}</div>
-        <div class="bt-st"><span>${sgD(r.pnl)} · wallet <b>$${r.eq.toFixed(2)}</b></span><span><b>${r.n}</b> trades${r.win != null ? ` · <b>${Math.round(r.win)}%</b> won` : ''}</span><span>biggest fall <b>${r.dd.toFixed(1)}%</b></span>${r.open ? `<span><b>${r.open}</b> open</span>` : ''}${need > 0 ? `<span class="amber">${need} more closed trade${need > 1 ? 's' : ''} to qualify</span>` : ''}</div></div>`; }).join('') +
+      return `<div class="bt-row ${r.me ? 'me' : ''} ${p === 0 ? 'first' : ''} ${r.ok ? '' : 'wait'}"><div class="bt-pos">${p >= 0 ? medal[p] || p + 1 : '–'}</div><div class="bt-name">${esc(r.name)}${r.me ? '<span class="tag n">you</span>' : ''}</div><div class="bt-ret num ${cls(r.ret)}">${sgP(r.ret)}</div>
+        <div class="bt-st"><span>${sgD(r.pnl)} on <b>$${r.put.toFixed(0)}</b></span><span>wallet <b>$${Math.max(0, r.w.eq).toFixed(2)}</b></span><span><b>${r.n}</b> trades${r.win != null ? ` · <b>${Math.round(r.win)}%</b> won` : ''}</span>${r.open ? `<span><b>${r.open}</b> open</span>` : ''}${need > 0 ? `<span class="amber">${need} more closed trade${need > 1 ? 's' : ''} to qualify</span>` : ''}</div></div>`; }).join('') +
     (me && fr2.length ? fr2.map(f => `<div class="card"><h4>Head to head</h4><div class="vs"><div><div class="n">${esc(me.name)}</div><div class="r num ${cls(me.ret)}">${sgP(me.ret)}</div></div><div class="x">vs</div><div><div class="n">${esc(f.name)}</div><div class="r num ${cls(f.ret)}">${sgP(f.ret)}</div></div></div>
       ${[['Trades', r => r.n], ['Won', r => r.win != null ? Math.round(r.win) + '%' : '--'], ['$ won for each $1 lost', r => r.pf == null ? '--' : r.pf >= 99 ? 'no losses' : '$' + r.pf.toFixed(2)], ['Biggest fall', r => r.dd.toFixed(1) + '%']].map(([l, g]) => `<div class="row"><b>${g(me)}</b><span class="muted" style="flex:1;text-align:center">${l}</span><b>${g(f)}</b></div>`).join('')}</div>`).join('') : '') +
-    `<div class="card"><h4>Extra titles</h4><div class="row"><span>Smallest fall</span><b>${top(r => -r.dd, r => r.dd.toFixed(1) + '%')}</b></div><div class="row"><span>Best win rate</span><b>${top(r => r.win, r => Math.round(r.win) + '%')}</b></div><div class="row"><span>Most won per $1 lost</span><b>${top(r => r.pf, r => r.pf >= 99 ? 'no losses' : '$' + r.pf.toFixed(2))}</b></div><div class="small" style="margin-top:4px">These are side titles. Only wallet return decides the winner.</div></div>
-    <details class="card small"><summary style="cursor:pointer;font-weight:700;color:var(--text)">Rules</summary><ul style="margin:8px 0 0 16px;display:flex;flex-direction:column;gap:5px"><li>Paper money only. Everyone has a separate wallet that started at $500.</li><li>Score = % change of the whole wallet since the period began, open trades included, after fees and funding. So a small wallet can beat a big one.</li><li>Weeks start Monday 12 AM, months on the 1st, Indian time. The bot records the result and posts it in Activity.</li><li>You need ${btPeriod('week').min} closed trades in a week or ${btPeriod('month').min} in a month to win, so sitting still can't win.</li><li>A trade belongs to whoever opened it, even if the other person closes it.</li><li>The battle never ends and wallets are never refilled. Every new week is a fresh start in %.</li></ul></details>`;
+    `<details class="card small"><summary style="cursor:pointer;font-weight:700;color:var(--text)">Rules</summary><ul style="margin:8px 0 0 16px;display:flex;flex-direction:column;gap:5px"><li>Paper money only. Each of you starts every month with a fresh $100.</li><li>You can add up to $100 more in a month, all at once or in parts. Every top-up is in the Money log.</li><li>Score = profit or loss after fees ÷ the money you put in that month. Adding money makes the base bigger, so it never improves your score by itself.</li><li>Last month's profit or loss is not mixed into the new $100. It is carried in your running total under Money.</li><li>A trade counts in the week and month it closes. Open trades count live, until the period ends.</li><li>You need ${MIN_N.week} closed trades to win a week and ${MIN_N.month} to win a month.</li><li>Weeks start Monday 12 AM, months on the 1st, Indian time.</li><li>A trade belongs to whoever opened it. Your phone and PC count as one person.</li><li>Trades placed before 20 December 2026, 1:40 AM used the old $500 wallet and don't count here.</li></ul></details>`;
 }
 let evSeen = +(localStorage.getItem('ps_ev') || 0), sigBadge = 0;
 async function pollEvents() {
@@ -3270,7 +3362,7 @@ function readSync() {
   settings.room = $('sRoom').value.trim(); settings.userName = $('sName').value.trim();
 }
 Object.assign(UI, {
-  bt(p) { btPer = p; renderLab(); },
+  bt(p) { btPer = p; renderLab(); }, addMoney,
   navSignals() { UI.nav(st.sigSub || 'radar'); },
   showActivity() { pTab = 'act'; UI.nav('positions'); },
   pnlPeriod(p) { pnlPer = p; $('pBody').innerHTML = pnlHtml(); },
@@ -3332,7 +3424,8 @@ Object.assign(UI, {
     UI.closeModals(); UI.nav('chart'); if (t.coin !== ui.coin) setCoin(t.coin); if (t.tf && TF[t.tf] && t.tf !== ui.tf) setTf(t.tf);
     setTimeout(() => { try { if (isPos(t)) chart.scrollToRealTime(200); else chart.scrollToTimestamp(t.openTime, 200); } catch (e) {} st.levelsSig = null; renderLevels(); }, 1200);
   },
-  openVenue(coin) { window.open(venueUrl(coin), '_blank'); },
+  copyTrade(id) { const t = trades.find(x => x.id === id); if (t) copyPump({ coin: t.coin, dir: t.dir, stop: t.stop, tp1: t.tp1, tp2: t.tp2, lev: t.lev, margin: +(t.margin * t.left).toFixed(2) }); },
+  useLev(l) { tk.lev = l; tk.conf = null; st.levelsSig = null; renderTicket(); },
   markReal(id) {
     const t = trades.find(x => x.id === id); if (!t) return;
     if (t.real && !confirm('Already marked as a real trade. Edit the real fill prices?')) { if (confirm('Unmark it as real?')) { t.real = null; persistTrades(); renderPositions(); } return; }
@@ -3376,7 +3469,7 @@ Object.assign(UI, {
   async toggleRule(id, on) { if (isStatic()) return brainCmd({ type: 'toggleRule', id, on }, `Rule ${on ? 'ON' : 'OFF'} — the brain applies it in its next cycle (≈5 min).`); try { await srv('/api/rules/' + id, { method: 'POST', body: JSON.stringify({ enabled: on }) }); toast(on ? 'Rule on' : 'Rule overruled'); } catch (e) { toast('Server error: ' + e.message); } },
   openSettings() {
     $('sSigN').value = settings.sigNotify || 'proven';
-    $('sBnTk').value = settings.bnTaker; $('sBnMk').value = settings.bnMaker; $('sPumpLink').value = settings.pumpLink || '';
+    $('sBnTk').value = settings.bnTaker; $('sBnMk').value = settings.bnMaker;
     $('sBal').value = settings.balance; $('sUnits').value = settings.units; $('sFeeIn').value = settings.feeIn; $('sFeeMk').value = settings.feeMaker; $('sSlip').value = settings.slip; $('sAtr').value = settings.atrMult; $('sGrade').value = settings.minGrade;
     $('sSound').checked = settings.sound; $('sVib').checked = settings.vib; $('sNotif').checked = settings.notif; $('sWake').checked = settings.wake; $('sSig').checked = settings.sigAlerts;
     $('sFb').value = settings.fbUrl; $('sName').value = settings.userName || ''; $('sRoom').value = settings.room || ''; Sync.setStatus(Sync.state);
@@ -3390,7 +3483,7 @@ Object.assign(UI, {
     if (n('sBal', settings.balance) !== settings.balance) settings.balSet = true; settings.balance = n('sBal', settings.balance) || 500; settings.units = $('sUnits').value; settings.feeIn = n('sFeeIn', settings.feeIn); settings.feeOut = settings.feeIn; settings.feeMaker = n('sFeeMk', settings.feeMaker); settings.slip = n('sSlip', settings.slip);
     settings.atrMult = n('sAtr', settings.atrMult) || 1.5; settings.minGrade = $('sGrade').value;
     settings.sigNotify = $('sSigN').value;
-    settings.bnTaker = n('sBnTk', settings.bnTaker); settings.bnMaker = n('sBnMk', settings.bnMaker); settings.pumpLink = $('sPumpLink').value.trim();
+    settings.bnTaker = n('sBnTk', settings.bnTaker); settings.bnMaker = n('sBnMk', settings.bnMaker);
     settings.sound = $('sSound').checked; settings.vib = $('sVib').checked; settings.wake = $('sWake').checked; settings.sigAlerts = $('sSig').checked;
     const wantNotif = $('sNotif').checked;
     if (wantNotif && 'Notification' in window && Notification.permission !== 'granted') { try { const p = await Notification.requestPermission(); settings.notif = p === 'granted'; } catch (e) { settings.notif = false; } } else settings.notif = wantNotif && 'Notification' in window;
@@ -3588,10 +3681,20 @@ Object.assign(UI, {
 function copyPump(o) {
   const L = o.dir === 1, coin = dispCoin(o.coin).replace('xyz:', '');
   const txt = `${L ? 'LONG' : 'SHORT'} ${coin}${o.margin ? ` · amount $${o.margin}` : ''}${o.size ? ` · position $${o.size}` : ''}${o.lev ? ` · ${o.lev}x isolated` : ''} · SL ${fpc(o.stop, o.coin)}${o.tp1 ? ` · TP ${fpc(o.tp1, o.coin)} (50%) / ${fpc(o.tp2, o.coin)}` : ''}`;
-  const vn = isBN(o.coin) ? 'Binance' : 'Pump.fun', go = () => toastAction('Copied: ' + txt, `Open ${vn} ↗`, () => window.open(venueUrl(o.coin), '_blank', 'noopener'), 9000);
+  const go = () => toast('Copied: ' + txt, 5000);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(go, () => prompt('Copy this order:', txt)); else prompt('Copy this order:', txt);
 }
 
+// ---------------- sections you opened stay open when the screen refreshes itself ----------------
+{ const OPEN = new Map(), keyOf = (d) => { const b = d.closest('#lbBody,#pBody,#sgBody'), q = d.querySelector('summary'); if (!b || !q) return null; const tx = q.textContent.replace(/\d+/g, '#'), same = [...b.querySelectorAll('details')].filter(x => x.querySelector('summary') && x.querySelector('summary').textContent.replace(/\d+/g, '#') === tx); return b.id + '|' + (b.id === 'lbBody' ? lbTab : b.id === 'pBody' ? pTab : '') + '|' + tx + '|' + same.indexOf(d); };
+  document.addEventListener('click', (e) => { const q = e.target.closest && e.target.closest('summary'); if (!q) return; const d = q.parentElement, k = d && d.tagName === 'DETAILS' ? keyOf(d) : null; if (k) OPEN.set(k, !d.open); }, true);
+  const back = (b) => { for (const d of b.querySelectorAll('details')) { const k = keyOf(d); if (k && OPEN.get(k) && !d.open) d.open = true; } };
+  for (const id of ['lbBody', 'pBody']) { const b = $(id); if (b) new MutationObserver(() => back(b)).observe(b, { childList: true }); } }
+// ---------------- top bar fits every screen: it gives up the least important things first, never the Settings button ----------------
+{ const T = document.querySelector('.top'); let w = 0;
+  const fit = () => { w = 0; for (let k = 0; k <= 6; k++) { T.dataset.fit = k; if (T.scrollWidth <= T.clientWidth + 0.5) break; } };
+  const ask = () => { if (!w) w = requestAnimationFrame(fit); };
+  new ResizeObserver(ask).observe(T); new MutationObserver(ask).observe(T, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); addEventListener('resize', ask); if (document.fonts && document.fonts.ready) document.fonts.ready.then(ask); ask(); }
 // ---------------- wiring ----------------
 document.querySelectorAll('#tkDir button').forEach(b => b.addEventListener('click', () => { tk.dir = +b.dataset.v; if (tk.stopSrc !== 'bot signal') { tk.stop = null; } tk.sig = tk.sig && tk.sig.dir === tk.dir ? tk.sig : null; if (tk.conf) applyConf(tk.conf); st.levelsSig = null; renderTicket(); }));
 document.querySelectorAll('#tkType button').forEach(b => b.addEventListener('click', () => { tk.type = b.dataset.v; if (tk.type === 'limit') tk.limit = st.last ? +fp(st.last) : null; st.levelsSig = null; renderTicket(); }));

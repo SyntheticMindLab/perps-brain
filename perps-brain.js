@@ -1842,42 +1842,29 @@ async function processCommands() {
 }
 // =================== TRADING BATTLE (referee) ===================
 // Everyone has a separate $500 paper wallet. Score = % change of wallet value (open trades included, after all fees) since the period began.
-// Weeks start Monday 00:00 IST, months on the 1st. The bot writes starting values and winners into your private Firebase room, never into the public repo.
-const BOT_IDS = ['brain', 'aggressive', 'flat', 'research'];
-const pKey = (name) => String(name || '').trim().toLowerCase().replace(/[.#$\[\]\/\s]+/g, '_');
+const canonName = (n) => { const a = String(n || '').trim(), b = a.replace(/[\s_\-(]+(pc|laptop|desktop|computer|phone|mobile|tablet|tab|web|android|iphone|ios|windows|mac|fold|\d{1,2})\)?$/i, '').trim() || a; return b.charAt(0).toUpperCase() + b.slice(1); };   // "Nitish PC" = "Nitish"
+const pKey = (name) => canonName(name).toLowerCase().replace(/[.#$\[\]\/\s]+/g, '_');
 const tradeOwner = (t) => t.by || (t._by && !['Brain', 'Someone'].includes(t._by) ? t._by : null);
+// The two-person battle. The app works the scores out from the trades themselves; the server only announces a finished week or month in Activity.
+// Same rules as the app: $100 a month + top-ups (max $100), score = profit after fees ÷ money put in, 3 closed trades for a week, 10 for a month.
+const SEASON0 = Date.parse('2026-12-20T01:40:00+05:30');
 async function arenaUpdate() {
   if (!fbBase() || MOCK) return;
-  const [T, P, A0] = [(await fbFetch('/trades')).j || {}, (await fbFetch('/players')).j || {}, (await fbFetch('/arena')).j || {}];
-  const t = now(), day = istDay(t), wk = istWeek(t), mo = day.slice(0, 7), t0 = { week: Date.parse(wk + 'T00:00:00Z') - 330 * MIN, month: Date.parse(mo + '-01T00:00:00Z') - 330 * MIN };
-  const who = {};
-  for (const id of BOT_IDS) { const a = ST.accounts[id]; if (a) who['bot:' + id] = { name: a.name, bot: true, eq: equityOf(a), at: (x) => { let v = a.start; for (const [ct, cv] of a.curve) { if (ct <= x) v = cv; else break; } return v; } }; }
-  const add = (name) => { const k = pKey(name); if (k && !who[k]) { const p = P[k] || {}; who[k] = { name: p.name || name, start: +p.start > 0 ? +p.start : 500, tr: [] }; } return who[k]; };
-  for (const p of Object.values(P)) if (p && p.name) add(p.name);
-  for (const x of Object.values(T)) { if (!x || x.deleted || x.legacy) continue; const o = tradeOwner(x); if (o) { const w = add(o); if (w && w.tr) w.tr.push(x); } }
-  for (const w of Object.values(who)) if (w.tr) {
-    let eq = w.start; for (const x of w.tr) { if (x.status === 'CLOSED') eq += +x.pnl || 0; else if (x.status === 'OPEN') { const m = M.get(x.coin) || M.get(String(x.coin).replace(/^BN:(.+)USDT$/, '$1')); let v = m && m.cur1m ? m.cur1m.close : null; if (v == null) { try { const b = await fetchBars(x.coin, '1m', 3); v = b[b.length - 1].close; } catch (e) { v = x.entry; } }
-      eq += x.left * x.coins * x.dir * (v - x.entry) + (x.realised || 0) - x.notional * x.feeIn + (x.funding || 0); } }
-    w.eq = eq; w.at = (x0) => w.start + w.tr.filter(x => x.status === 'CLOSED' && (x.closeTime || 0) < x0).reduce((s, x) => s + (+x.pnl || 0), 0);
+  const t = now(), cur = { week: istWeek(t), month: istDay(t).slice(0, 7) }, old = ST.battle; ST.battle = cur;
+  if (!old || (old.week === cur.week && old.month === cur.month)) return;
+  let T, U, P; try { [T, U, P] = [(await fbFetch('/trades')).j || {}, (await fbFetch('/topups')).j || {}, (await fbFetch('/players')).j || {}]; } catch (e) { ST.battle = old; throw e; }
+  const ms13 = (x) => x > 1e14 ? Math.floor(x / 1000) : x, placed = (x) => (x.created ? ms13(x.created) : 0) || (x.plan && x.plan.at) || x.openTime || 0, who = new Map();
+  for (const p of Object.values(P)) if (p && p.name) who.set(pKey(p.name), { name: canonName(p.name), L: [] });
+  for (const x of Object.values(T)) { if (!x || x.deleted || x.legacy || x.status !== 'CLOSED' || !Number.isFinite(x.pnl) || placed(x) < SEASON0) continue; const o = tradeOwner(x); if (!o) continue; const k = pKey(o); if (!who.has(k)) who.set(k, { name: canonName(o), L: [] }); who.get(k).L.push(x); }
+  for (const [type, min] of [['week', 3], ['month', 10]]) {
+    if (!old[type] || old[type] === cur[type]) continue;
+    const inP = (ms) => type === 'week' ? istWeek(ms) === old.week : istDay(ms).slice(0, 7) === old.month;
+    const mo = type === 'month' ? old.month : istDay(Date.parse(old.week + 'T06:00:00Z') + 6 * DAY).slice(0, 7);
+    const rows = [...who].map(([k, w]) => { const L = w.L.filter(x => inP(x.closeTime || x.exitTime || 0)), put = 100 + Math.min(100, Object.values(U).filter(u => u && u.type === 'add' && u.key === k && u.month === mo).reduce((s, u) => s + (+u.amt || 0), 0)), pnl = L.reduce((s, x) => s + x.pnl, 0); return { name: w.name, n: L.length, pnl, ret: pnl / put * 100, ok: L.length >= min }; }).filter(r => r.n).sort((a, b) => b.ok - a.ok || b.ret - a.ret);
+    if (!rows.length) continue; const f = (r) => `${r.name} ${r.ret >= 0 ? '+' : '−'}${Math.abs(r.ret).toFixed(2)}% (${r.n} trades)`, win = rows.find(r => r.ok);
+    await fbFetch('/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: { '.sv': 'timestamp' }, by: 'Brain', text: `${win ? `🏆 ${win.name} won the ${type}` : `The ${type} ended, nobody had ${min} closed trades`}: ${rows.map(f).join(' · ')}` }) });
+    log(`Battle ${type} ${old[type]} settled: ${rows.map(f).join(' · ')}`);
   }
-  const marks = A0.marks || {}, winners = Object.values(A0.winners || {}), curve = A0.curve || {};
-  for (const [type, key, min] of [['week', wk, 3], ['month', mo, 10]]) {
-    let mk = marks[type];
-    if (mk && mk.key !== key) {                                            // period is over: settle it
-      const s0 = mk.t0, n = (id, w) => w.bot ? Object.entries(ST.accounts[id.slice(4)].daily || {}).filter(([d]) => type === 'week' ? istWeek(Date.parse(d + 'T06:00:00Z')) === mk.key : d.startsWith(mk.key)).reduce((s, [, x]) => s + x.n, 0) : w.tr.filter(x => x.status === 'CLOSED' && x.closeTime >= s0 && x.closeTime < t0[type]).length;
-      const ranks = Object.entries(mk.eq || {}).filter(([id]) => who[id]).map(([id, e0]) => { const w = who[id], c = n(id, w); return { id, name: w.name, bot: !!w.bot, ret: +((w.eq / e0 - 1) * 100).toFixed(2), n: c, ok: c >= min }; }).sort((x, y) => y.ok - x.ok || y.ret - x.ret);
-      const win = ranks.find(r => r.ok); winners.push({ type, key: mk.key, t, ranks: ranks.slice(0, 10), win: win ? win.id : null });
-      await fbFetch('/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: { '.sv': 'timestamp' }, by: 'Brain', text: win ? `🏆 ${win.name} won the ${type} (${win.ret >= 0 ? '+' : '−'}${Math.abs(win.ret).toFixed(2)}%, ${win.n} trades)` : `The ${type} ended with no qualified winner (${min}+ closed trades needed)`, key: `arena:${type}:${mk.key}` }) }).catch(() => {});
-      mk = null;
-    }
-    if (!mk) mk = { key, t0: t0[type], eq: {} };
-    const rolled = A0.marks && A0.marks[type] && A0.marks[type].key !== key;
-    for (const [id, w] of Object.entries(who)) if (!(mk.eq || (mk.eq = {}))[id]) mk.eq[id] = +(rolled ? w.eq : w.at(t0[type])).toFixed(4);
-    marks[type] = mk;
-  }
-  for (const [id, w] of Object.entries(who)) { const c = Array.isArray(curve[id]) ? curve[id] : Object.values(curve[id] || {}); if (!c.length || t - c[c.length - 1][0] >= HOUR) c.push([t, +w.eq.toFixed(2)]); curve[id] = c.slice(-800); }
-  await fbFetch('/arena', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t, marks, winners: winners.slice(-120), curve }) });
-  log(`Battle: ${Object.values(who).map(w => w.name + ' $' + w.eq.toFixed(0)).join(' · ')}`);
 }
 async function dailySummary() {
   const istNow = new Date(now() + 330 * MIN), day = istNow.toISOString().slice(0, 10);
@@ -1923,10 +1910,10 @@ function manualClosePart(t, frac, price, why, maker, at) { // same maths as the 
     Object.assign(t, { status: 'CLOSED', exit: price, exitTime: at, closeTime: at, closeDay: istDay(at), pnl, r: pnl / t.riskUsd, reasonOut: why });
   }
 }
-const manualLiq = (t, e) => String(t.coin).startsWith('BN:') ? e * (1 - t.dir * (1 / t.lev - (/^BN:(BTC|ETH)USDT$/.test(t.coin) ? 0.004 : 0.01))) : Engine.liqPrice(e, t.dir, t.lev, t.maxLev);
+const manualLiq = (t, e) => { if (!String(t.coin).startsWith('BN:')) return Engine.liqPrice(e, t.dir, t.lev, t.maxLev); const m = t.mmr || (/^BN:(BTC|ETH)USDT$/.test(t.coin) ? 0.004 : 0.01); return e * (1 - t.dir / t.lev) / (1 - t.dir * m); };   // the app stores the market's own maintenance rate on the trade
 // funding on your own trades: the app books it every hour while it is open; this books the hours when both phones are closed
 function manualFunding(t) {
-  if (t.status !== 'OPEN') return false; const h = Math.floor(now() / HOUR), m = M.get(t.coin) || M.get(String(t.coin).replace(/^BN:(.+)USDT$/, '$1')), every = String(t.coin).startsWith('BN:') ? 8 : 1;
+  if (t.status !== 'OPEN') return false; const h = Math.floor(now() / HOUR), m = M.get(t.coin) || M.get(String(t.coin).replace(/^BN:(.+)USDT$/, '$1')), every = t.fundH || (String(t.coin).startsWith('BN:') ? 8 : 1);
   const last = t.fundHour != null ? t.fundHour : Math.floor((t.openTime || now()) / HOUR); if (!m || m.funding == null || h <= last) return false;
   let n = 0; for (let k = Math.max(last + 1, h - 72); k <= h; k++) if (k % every === 0) n++; if (!n) return false;
   t.funding = (t.funding || 0) - t.dir * t.notional * t.left * m.funding * every * n; t.fundHour = h; return true;
@@ -1937,9 +1924,9 @@ function replayManual(t, bars) { // closed 1m candles, oldest first; when stop a
     const at = b.timestamp + MIN;
     if (t.status === 'PENDING') {
       if (!(t.dir === 1 ? b.low <= t.limit : b.high >= t.limit)) continue;
-      const fillPx = t.limit, R = Math.abs(fillPx - t.initStop);
-      Object.assign(t, { status: 'OPEN', entry: fillPx, openTime: at, notional: t.coins * fillPx, margin: t.coins * fillPx / t.lev, tp1: fillPx + t.dir * 1.5 * R, tp2: fillPx + t.dir * 3 * R,
-        tp1Done: false, liq: manualLiq(t, fillPx), riskUsd: t.coins * fillPx * (R / fillPx + t.feeIn + t.feeOut) });
+      const fillPx = t.limit, R = Math.abs(fillPx - t.initStop), d2 = t.dir === 1 ? 3 * R : Math.min(3 * R, fillPx * 0.9), d1 = Math.min(1.5 * R, d2 / 2);   // same targets as the app
+      Object.assign(t, { status: 'OPEN', entry: fillPx, openTime: at, notional: t.coins * fillPx, margin: t.coins * fillPx / t.lev, tp1: fillPx + t.dir * d1, tp2: fillPx + t.dir * d2,
+        tp1Done: false, liq: manualLiq(t, fillPx), riskUsd: t.coins * (R + fillPx * t.feeIn + t.initStop * t.feeOut) });
       if (t.tpMode === 'single' && t.tp) { t.tp1 = t.tp; t.tp2 = t.tp; }
       if (t.tpMode === 'trail') { t.tp1 = null; t.tp2 = null; }
       if (t.plan) Object.assign(t.plan, { entry: fillPx, at });
@@ -1948,11 +1935,11 @@ function replayManual(t, bars) { // closed 1m candles, oldest first; when stop a
     }
     if (t.status !== 'OPEN') break;
     const d = t.dir, adverse = (lvl) => (d === 1 ? b.low <= lvl : b.high >= lvl), favour = (lvl) => (d === 1 ? b.high >= lvl : b.low <= lvl);
-    const worse = (lvl) => (d === 1 ? Math.min(lvl, b.open) : Math.max(lvl, b.open)); // gap through the level → fill at the open
+    const worse = (lvl) => { const x = d === 1 ? Math.min(lvl, b.open) : Math.max(lvl, b.open); return !t.liq ? x : d === 1 ? Math.max(x, t.liq) : Math.min(x, t.liq); }; // gap through the level → fill at the open
     const R = Math.abs(t.entry - t.initStop) || 1e-12;
     t.mfe = Math.max(t.mfe || 0, ((d === 1 ? b.high : b.low) - t.entry) * d / R); t.mae = Math.min(t.mae || 0, ((d === 1 ? b.low : b.high) - t.entry) * d / R);
     if (t.liq && adverse(t.liq) && (d === 1 ? t.liq >= t.stop : t.liq <= t.stop)) {
-      t.realised = (t.realised || 0) - t.margin * t.left; t.left = 0; const pnl = t.realised - t.notional * t.feeIn;
+      t.realised = (t.realised || 0) - t.margin * t.left; (t.closes = t.closes || []).push({ frac: t.left, px: t.liq, t: at, why: 'LIQUIDATED', by: 'Brain' }); t.left = 0; const pnl = t.realised - t.notional * t.feeIn + (t.funding || 0);
       Object.assign(t, { status: 'CLOSED', exit: t.liq, exitTime: at, closeTime: at, closeDay: istDay(at), pnl, r: pnl / t.riskUsd, reasonOut: 'LIQUIDATED' }); notes.push('liquidated'); break;
     }
     if (adverse(t.stop)) { const why = t.trailOn ? 'Trailing stop' : t.stop === t.initStop ? 'Stop' : 'Stop (moved)'; manualClosePart(t, t.left, worse(t.stop), why, false, at); notes.push(why.toLowerCase() + ' hit'); break; }
