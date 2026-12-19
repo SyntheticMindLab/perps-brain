@@ -186,7 +186,7 @@ const Engine = (() => {
     const opp = L ? highest(bars, i - 50, i - 1) : lowest(bars, i - 50, i - 1);
     const room = L ? opp - entry : entry - opp;
     const roomOk = room >= 1.5 * risk || room <= 0; // <=0 means price already beyond the range (open air)
-    checks.push({ ok: roomOk, t: roomOk ? 'Room to TP1 (1.5R) before recent swing' : `Recent swing ${(room / risk).toFixed(1)}R away — TP1 may stall` });
+    checks.push({ ok: roomOk, t: roomOk ? 'Room to TP1 (1.5× risk) before recent swing' : `Recent swing is only ${(room / risk).toFixed(1)}× your risk away — TP1 may stall` });
     if (ctx.funding != null) {
       const f = ctx.funding; // hourly
       const crowded = L ? f >= 0.00005 : f <= -0.00005;
@@ -205,13 +205,13 @@ const Engine = (() => {
     const b = bars[i], prev = bars[i - 1], L = trade.dir === 1;
     const R = Math.abs(trade.entry - trade.initStop) || 1e-12;
     const openR = ((live - trade.entry) * trade.dir) / R;
-    const rTxt = `${openR >= 0 ? '+' : ''}${openR.toFixed(2)}R open`;
+    const rTxt = `${openR >= 0 ? '+' : '−'}${Math.abs(openR * 100).toFixed(0)}% of risk open`;
     if (live != null && (L ? live <= trade.stop : live >= trade.stop))
       return { action: 'LEAVE', reason: `Stop level hit — exit now (${rTxt})`, level: 3 };
     if (!trade.tp2Done && live != null && (L ? live >= trade.tp2 : live <= trade.tp2))
-      return { action: 'TRIM', reason: `TP2 (3R) reached — close the rest`, level: 2 };
+      return { action: 'TRIM', reason: `TP2 (3× risk) reached — close the rest`, level: 2 };
     if (!trade.tp1Done && live != null && (L ? live >= trade.tp1 : live <= trade.tp1))
-      return { action: 'TRIM', reason: `TP1 (1.5R) reached — close 50%, move stop to entry`, level: 2 };
+      return { action: 'TRIM', reason: `TP1 (1.5× risk) reached — close 50%, move stop to entry`, level: 2 };
     if (i < 1 || S.ema20[i] == null) return { action: 'STAY', reason: rTxt, level: 0 };
     const e20 = S.ema20[i], e50 = S.ema50[i];
     if (e50 != null && (L ? b.close < e50 : b.close > e50))
@@ -358,7 +358,7 @@ const DEFAULTS = {
   openrouterKey: '', openrouterModel: 'openrouter/free',
   // AI second opinion on every signal (advice only — never changes a trade). Cheap, fast model; daily cap keeps the bill bounded.
   noPauses: true,   // paper accounts never stop trading after losses: no drawdown pause, cooldown, daily or weekly loss limit (sizing rules and max-open stay)
-  aiSignals: true, aiSignalModel: 'openrouter/free', aiDailyMax: 45, aiMaxPerRun: 3, aiConcurrency: 1,
+  aiSignals: true, aiSignalModel: 'openrouter/free', aiDailyMax: 0 /* 0 = automatic, see aiCap() */, aiMaxPerRun: 12, aiConcurrency: 1,
   telegramToken: '', telegramChatId: '',
   brain: { maxOpen: 12, dailyLossPct: 6, cooldownLosses: 3, cooldownMin: 60, sameSideRiskPct: 8, minScore: 40, ddBreakPct: 15, maxSameSide: 5,
     maxFeeShare: 0.2,          // skip when round-trip fees would eat more than 20% of the risk (fees were ~0.78R per scalp)
@@ -450,6 +450,7 @@ async function info(body, weight = 20) {
 const toBar = (k) => ({ timestamp: +k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v });
 
 // ---------- markets ----------
+const heldCoins = () => { const h = new Set(); for (const a of Object.values(ST.accounts)) for (const p of a.positions) h.add(p.coin); for (const r of ST.trackers) h.add(r.meta.coin); return h; };
 const M = new Map(); // coin -> { coin, dex, kind, maxLev, funding, vol, ready, bars:{iv:[]}, part:{iv:{bar,cov}}, cur1m, evalT:{tf:ts}, lastMsg }
 async function discover() {
   let dexes = [''];
@@ -468,10 +469,12 @@ async function discover() {
     } catch (e) { log(`meta for dex "${dex || 'core'}" failed:`, e.message); }
   }
   found.sort((a, b) => b.vol - a.vol);
-  const keep = found.slice(0, cfg.maxMarkets);
+  const held = heldCoins(), keep = found.slice(0, cfg.maxMarkets); keep.forEach(f => { f.held = false; });
+  // a coin that fell out of the top list but still has an open trade stays on (prices and exits only, no new signals)
+  for (const f of found.slice(cfg.maxMarkets)) if (held.has(f.coin)) { f.held = true; keep.push(f); }
   for (const f of keep) {
     const m = M.get(f.coin);
-    if (m) Object.assign(m, { funding: f.funding, vol: f.vol, maxLev: f.maxLev, mark: f.mark });
+    if (m) Object.assign(m, { funding: f.funding, vol: f.vol, maxLev: f.maxLev, mark: f.mark, held: f.held });
     else M.set(f.coin, { ...f, kind: f.dex === 'core' ? 'crypto' : 'tradfi', ready: false, bars: {}, part: {}, cur1m: null, evalT: {}, lastMsg: 0 });
   }
   return keep.length;
@@ -532,20 +535,20 @@ async function discoverBinanceTwins() {
     const rows = [];
     meta.universe.forEach((u, i) => { if (!u.isDelisted && BN_TWINS.includes(u.name)) { const c = ctxs[i] || {}; rows.push({ hl: u.name, vol: +(c.dayNtlVlm || 0), funding: c.funding != null ? +c.funding : null, mark: +(c.markPx || 0) }); } });
     rows.sort((a, b) => b.vol - a.vol);
-    rows.splice(cfg.binanceMax);
+    { const held = heldCoins(), extra = rows.splice(cfg.binanceMax).filter(r => held.has('BN:' + bnSym(r.hl))); extra.forEach(r => { r.held = true; }); rows.push(...extra); }
     // Binance stock perps, priced from the matching Hyperliquid xyz: market
     try {
       const [sm, sc] = await info({ type: 'metaAndAssetCtxs', dex: 'xyz' });
       sm.universe.forEach((u, i) => { const n = u.name.replace('xyz:', ''); if (!u.isDelisted && BN_STOCKS.includes(n)) { const c = sc[i] || {}; rows.push({ hl: 'xyz:' + n, sym: n + 'USDT', kind: 'tradfi', vol: +(c.dayNtlVlm || 0), funding: c.funding != null ? +c.funding : null, mark: +(c.markPx || 0) }); } });
     } catch (e) { log('Binance stocks:', e.message); }
     rows.forEach((r, i) => {
-      const sym = r.sym || bnSym(r.hl), coin = 'BN:' + sym, f = { src: r.hl, funding: r.funding, vol: r.vol, maxLev: r.kind === 'tradfi' ? 10 : BIN_LEV[sym] || (i < 15 ? 50 : 25), mark: r.mark };
+      const sym = r.sym || bnSym(r.hl), coin = 'BN:' + sym, f = { src: r.hl, funding: r.funding, vol: r.vol, maxLev: r.kind === 'tradfi' ? 10 : BIN_LEV[sym] || (i < 15 ? 50 : 25), mark: r.mark, held: !!r.held };
       const m = M.get(coin);
       if (m) Object.assign(m, f);
       else M.set(coin, { coin, dex: 'binance', venue: 'binance', kind: r.kind || 'crypto', ...f, ready: false, bars: {}, part: {}, cur1m: null, evalT: {}, lastMsg: 0 });
     });
-    venueStatus.binance = `ok — ${Math.min(rows.length, cfg.binanceMax)} coins. Binance blocks GitHub's servers, so prices come from the same coin on Hyperliquid (within ~0.05%); Binance fees and minimums are used`;
-    return Math.min(rows.length, cfg.binanceMax);
+    venueStatus.binance = `ok — ${rows.filter(r => !r.held).length} markets. Binance blocks GitHub's servers, so prices come from the same coin on Hyperliquid (within ~0.05%); Binance fees and minimums are used`;
+    return rows.length;
   } catch (e) { venueStatus.binance = 'error: ' + e.message; log('Binance twins unavailable:', e.message); return 0; }
 }
 async function discoverAll() {
@@ -674,7 +677,7 @@ function gradeLite(bars, S, i, s, ctx) {
   const entry = b.close, risk = Math.abs(entry - s.stop), riskAtr = risk / A, stopOk = riskAtr >= 0.4 && riskAtr <= 3;
   checks.push({ ok: stopOk, t: `Stop ${riskAtr.toFixed(1)}× ATR ${stopOk ? '(sane)' : riskAtr < 0.4 ? '(too tight)' : '(too wide)'}` });
   const opp = L ? highestL(bars, i - 50, i - 1) : lowestL(bars, i - 50, i - 1), room = L ? opp - entry : entry - opp, roomOk = room >= 1.5 * risk || room <= 0;
-  checks.push({ ok: roomOk, t: roomOk ? 'Room to 1.5R before recent swing' : `Recent swing ${(room / risk).toFixed(1)}R away` });
+  checks.push({ ok: roomOk, t: roomOk ? 'Room to 1.5× risk before recent swing' : `Recent swing is only ${(room / risk).toFixed(1)}× the risk away` });
   if (ctx.funding != null) { const f = ctx.funding, crowded = L ? f >= 0.00005 : f <= -0.00005; checks.push({ ok: !crowded, t: crowded ? `Funding crowded on your side (${(f * 100).toFixed(4)}%/h)` : 'Funding not crowded on your side' }); }
   const passed = checks.filter(c => c.ok === true).length, failed = checks.filter(c => c.ok === false).length;
   const g = passed >= checks.length - 1 && htf === want ? 'A' : passed >= checks.length - 2 && htf !== against ? 'B' : 'C';
@@ -827,10 +830,61 @@ const FEAT_LABEL = { gradeA: 'A grade', gradeB: 'B grade', htfAgree: 'Higher-TF 
 const PRIOR = { b: -0.35, gradeA: 0.5, gradeB: 0.2, htfAgree: 0.5, htfAgainst: -0.5, htf2Agree: 0.3, htf2Against: -0.3, ltfAgree: 0.2, comboEdge: 0.9, trend: 0, hivol: 0,
   asia: 0, london: 0, us: 0, weekend: -0.1, fundCrowd: -0.3, counter: -0.3, stopAtr: -0.1, roomOk: 0.2, volOk: 0.15, btcAgree: 0.25, btcAgainst: -0.25, streak: -0.2, scalp: -0.15, swing: 0.05, mktClosed: -0.5 };
 const RULES = ['std', 'r1', 'r2', 'trail', 'leave', 'time'];
-const RULE_LABEL = { std: 'Half at 1.5R, rest at 3R', r1: 'All out at 1R', r2: 'All out at 2R', trail: 'Trail 20 EMA', leave: 'Exit on tool LEAVE', time: 'Time stop (12 candles)' };
+const pr = (r, d = 0) => (r >= 0 ? '+' : '−') + Math.abs(r * 100).toFixed(d) + '% of risk';   // results are shown as % of the money risked, never as "R"
+const RULE_LABEL = { std: 'Half at 1.5× risk, rest at 3×', r1: 'All out at 1× risk', r2: 'All out at 2× risk', trail: 'Trail 20 EMA', leave: 'Exit on tool LEAVE', time: 'Time stop (12 candles)' };
 
 // ---------- state ----------
+const { execFileSync } = require('child_process');
+const REPO = process.env.GITHUB_REPOSITORY || 'SyntheticMindLab/perps-brain', REPO_URL = process.env.PERPS_REPO_URL || `https://github.com/${REPO}.git`;
+const sh = (...a) => execFileSync('git', a, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000, maxBuffer: 64e6 }).toString();
+// SAFETY: on GitHub every run starts by downloading the saved data. If that download fails, the folder is empty — and saving would wipe
+// everything (this happened on 19 Dec 2026, 3:17 AM IST). So: if there is no state here but the data branch exists, stop and let the next run retry.
+if (ONCE && !MOCK && process.env.GITHUB_ACTIONS && !fs.existsSync(path.join(DIR, 'state.json'))) {
+  let heads = null; try { heads = sh('ls-remote', '--heads', REPO_URL, 'data'); } catch (e) { }
+  if (heads === null || /refs\/heads\/data\b/.test(heads)) { console.error('STOP: the saved data did not download. Nothing was changed; the next run will try again.'); process.exit(1); }
+}
+if (ONCE && !MOCK && fs.existsSync(path.join(DIR, 'state.json')) && !readJson(path.join(DIR, 'state.json'), null)) { console.error('STOP: saved data is damaged (unreadable state.json). Nothing was changed.'); process.exit(1); }
 const REC_DIR = path.join(DIR, 'records'); fs.mkdirSync(REC_DIR, { recursive: true });
+const readLines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(x => x.trim()); } catch (e) { return []; } };
+// One-time recovery of the history lost in that wipe. GitHub still keeps the last good save (commit below); it is joined with everything since.
+const LOST_SAVE = process.env.PERPS_LOST || '7623ebe25061c653ac6a6b0d1289c5fa4f3c34c7';
+function joinHistory(oldDir) {
+  const J = (d, f) => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')), O = J(oldDir, 'state.json'), C = readJson(path.join(DIR, 'state.json'), null); if (!C) throw new Error('no current state');
+  const LO = J(oldDir, 'learn.json'), LC = readJson(path.join(DIR, 'learn.json'), {});
+  const uniq = (a, b) => { const seen = new Set(), out = []; for (const ln of [...a, ...b]) { let id; try { id = JSON.parse(ln).id; } catch (e) { continue; } if (seen.has(id)) continue; seen.add(id); out.push(ln); } return out; };
+  const files = {};                                                         // work everything out first, write at the end
+  for (const f of fs.readdirSync(path.join(oldDir, 'records'))) files['records/' + f] = uniq(readLines(path.join(oldDir, 'records', f)), readLines(path.join(REC_DIR, f)));
+  for (const f of fs.readdirSync(oldDir).filter(f => /^trades-\w+\.jsonl$/.test(f))) files[f] = uniq(readLines(path.join(oldDir, f)), readLines(path.join(DIR, f)));
+  const A = {};
+  for (const id of new Set([...Object.keys(O.accounts), ...Object.keys(C.accounts)])) {
+    const o = O.accounts[id], c = C.accounts[id]; if (!o || !c) { A[id] = o || c; continue; }
+    const oEq = o.curve.length ? o.curve[o.curve.length - 1][1] : o.cash, shift = oEq - c.start, a = A[id] = { ...o, name: c.name, desc: c.desc };
+    a.cash = o.cash + (c.cash - c.start); a.positions = [...o.positions, ...c.positions];
+    const all = (files[`trades-${id}.jsonl`] || []).map(x => JSON.parse(x)).sort((x, y) => y.closeT - x.closeT); a.closed = all.slice(0, 300);
+    for (const k of ['n', 'w', 'sumR', 'pnl', 'fees']) a[k] = o[k] + c[k];
+    a.curve = [...o.curve, ...c.curve.map(([t, v]) => [t, +(v + shift).toFixed(2)])];
+    let pk = 0, dd = 0; for (const [, v] of a.curve) { pk = Math.max(pk, v); dd = Math.max(dd, (pk - v) / pk); } a.peak = Math.max(o.peak, pk); a.maxDD = Math.max(o.maxDD, dd);
+    a.skips = { ...o.skips }; for (const k in c.skips) a.skips[k] = (a.skips[k] || 0) + c.skips[k];
+    Object.assign(a, { lossStreak: c.lossStreak, cooldownUntil: 0, pausedUntil: 0, day: null, week: null, daily: {}, dailyBuilt: false, dailyV: 0 }); delete a.modeStats;
+  }
+  const st = { ...O, ...C, accounts: A, trackers: [...O.trackers, ...C.trackers], pending: [], aiv: { ...O.aiv, ...C.aiv }, modeLog: [...(O.modeLog || []), ...(C.modeLog || [])], evN: Math.max(O.evN || 0, C.evN || 0), recovered: LOST_SAVE, learnRequested: { by: 'recovery', t: Date.now() } };
+  const lrn = { ...LC, ...LO, changes: [...(LC.changes || []), ...(LO.changes || [])].sort((x, y) => y.t - x.t).slice(0, 300), reviews: [...(LC.reviews || []), ...(LO.reviews || [])], lastRun: LO.lastRun };
+  for (const [f, lines] of Object.entries(files)) { const full = path.join(DIR, f); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, lines.join('\n') + '\n'); }
+  fs.mkdirSync(path.join(DIR, 'replays'), { recursive: true });
+  for (const f of fs.readdirSync(path.join(oldDir, 'replays'))) if (!fs.existsSync(path.join(DIR, 'replays', f))) fs.copyFileSync(path.join(oldDir, 'replays', f), path.join(DIR, 'replays', f));
+  writeJsonAtomic(path.join(DIR, 'learn.json'), lrn); writeJsonAtomic(path.join(DIR, 'state.json'), st);
+  return { trades: Object.entries(files).filter(([f]) => f.startsWith('trades-')).reduce((x, [, l]) => x + l.length, 0), records: Object.entries(files).filter(([f]) => f.startsWith('records/rec-')).reduce((x, [, l]) => x + l.length, 0) };
+}
+if (ONCE && !MOCK && LOST_SAVE !== 'off' && fs.existsSync(path.join(DIR, 'state.json')) && (readJson(path.join(DIR, 'state.json'), {}) || {}).recovered !== LOST_SAVE) {
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'lost-'));
+  try {
+    const cur = readJson(path.join(DIR, 'state.json'), {}), born = cur.accounts && cur.accounts.brain && cur.accounts.brain.born;
+    if (!born || born < Date.UTC(2026, 11, 18, 21, 0)) throw new Error('this data was never wiped — nothing to recover');
+    sh('init', '-q', tmp); sh('-C', tmp, 'fetch', '-q', '--depth', '1', REPO_URL, LOST_SAVE); sh('-C', tmp, 'checkout', '-q', 'FETCH_HEAD');
+    const r = joinHistory(tmp); log(`RECOVERED lost history: now ${r.trades} bot trades and ${r.records} research trades`);
+  } catch (e) { log('History recovery:', String(e.message || e).slice(0, 200)); }
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { }
+}
 const SAMPLE = { '1m': 0.1, '5m': 0.3 };   // scalps are very numerous: learn from a sample, count them all in stats
 const STATE_FILE = path.join(DIR, 'state.json'), LEARN_FILE = path.join(DIR, 'learn.json'), REPLAY_DIR = path.join(DIR, 'replays');
 fs.mkdirSync(REPLAY_DIR, { recursive: true });
@@ -851,6 +905,10 @@ function ensureAccounts() {
   if (!A.aggressive) A.aggressive = newAccount('aggressive', 'Aggressive', 'Your style: up to 20% risk, max leverage, every signal');
   if (!A.flat) A.flat = newAccount('flat', 'Every signal 1%', 'Baseline: 1% risk on every signal');
   if (!A.research) A.research = newAccount('research', 'Research', 'Research strategies only: 1% risk, ≤3× leverage, 5-of-7 confluence, daily −3% / weekly −6% stops, drawdown brakes');
+  const D = cfg.noPauses ? { brain: 'Sizes by confidence, learns every week. Never pauses after losses', research: 'Research rules only: 1% risk per trade, up to 3× leverage, 5 of 7 checks must pass. Never pauses after losses' } : {};
+  for (const k in D) if (A[k]) A[k].desc = D[k];
+  if (A.flat) { A.flat.name = 'Flat'; A.flat.desc = 'The yardstick: risks 1% on every signal it has margin for'; }
+  for (const a of Object.values(A)) { const s = {}; for (const [k, v] of Object.entries(a.skips || {})) { const r = k.startsWith('RESEARCH CALL: ') ? 'RESEARCH CALL: ' : '', kk = r + skipKey(k.slice(r.length)); s[kk] = (s[kk] || 0) + v; } a.skips = s; }
   if (learn.weights.chal && !A.challenger) A.challenger = newAccount('challenger', 'Challenger', 'Brain with newly learned weights — promoted if it beats Brain');
   if (!learn.weights.chal && A.challenger) delete A.challenger;
 }
@@ -957,11 +1015,11 @@ function tr1m(tr, b) { // price-level exits on a closed 1m candle
     case 'std':
       if (!tr.tp1 && hit(lv(1.5), true)) { tr.tp1 = 1; trFill(tr, 0.5, lv(1.5), true, 'TP1', t); tr.stop = e; }
       if (tr.tp1 && !tr.done && hit(lv(3), true)) trFill(tr, tr.left, lv(3), true, 'TP2', t); break;
-    case 'r1': if (hit(lv(1), true)) trFill(tr, 1, lv(1), true, 'TP 1R', t); break;
-    case 'r2': if (hit(lv(2), true)) trFill(tr, 1, lv(2), true, 'TP 2R', t); break;
-    case 'trail': if (tr.maxFav >= 1 && tr.stop !== e && d * (tr.stop - e) < 0) tr.stop = e; if (hit(lv(6), true)) trFill(tr, tr.left, lv(6), true, 'TP 6R', t); break;
-    case 'leave': if (hit(lv(5), true)) trFill(tr, tr.left, lv(5), true, 'TP 5R', t); break;
-    case 'time': if (hit(lv(3), true)) trFill(tr, tr.left, lv(3), true, 'TP 3R', t); break;
+    case 'r1': if (hit(lv(1), true)) trFill(tr, 1, lv(1), true, 'Target (1× risk)', t); break;
+    case 'r2': if (hit(lv(2), true)) trFill(tr, 1, lv(2), true, 'Target (2× risk)', t); break;
+    case 'trail': if (tr.maxFav >= 1 && tr.stop !== e && d * (tr.stop - e) < 0) tr.stop = e; if (hit(lv(6), true)) trFill(tr, tr.left, lv(6), true, 'Target (6× risk)', t); break;
+    case 'leave': if (hit(lv(5), true)) trFill(tr, tr.left, lv(5), true, 'Target (5× risk)', t); break;
+    case 'time': if (hit(lv(3), true)) trFill(tr, tr.left, lv(3), true, 'Target (3× risk)', t); break;
   }
 }
 function trTf(tr, bars, S, ci, ctx) { // indicator exits on a closed candle of the signal timeframe
@@ -1006,10 +1064,10 @@ function sizeFor(a, s, m, entry) {
     if (feeShare > B.maxFeeShare) return { skip: `fees would eat ${Math.round(feeShare * 100)}% of the risk (stop too tight for the fees)` };
     const cs = comboStatus(COMBO.get(comboKey(s)));
     let mult = cs.mult, explore = false;
-    if (cs.status === 'OFF') { if (Math.random() < 0.1) { mult = 0.25; explore = true; } else return { skip: `setup OFF in Edge lab (${cs.mean.toFixed(2)}R avg)` }; }
+    if (cs.status === 'OFF') { if (Math.random() < 0.1) { mult = 0.25; explore = true; } else return { skip: `setup OFF in Edge lab (${pr(cs.mean)} avg)` }; }
     if (B.scalpOnlyIfProven && s.style === 'Scalp' && cs.status !== 'ON') return { skip: 'scalp setup not proven after fees yet' };
     const rule = avoidRuleFor(s); if (rule) return { skip: `avoid rule: ${rule.text}` };
-    const rb = regimeBad(s); if (rb) return { skip: `loses in this market mood (${(rb.sum / rb.n).toFixed(2)}R, ${rb.n} trades)` };
+    const rb = regimeBad(s); if (rb) return { skip: `loses in this market mood (${pr(rb.sum / rb.n)}, ${rb.n} trades)` };
     if (cfg.noPauses) a.pausedUntil = 0;
     if (!cfg.noPauses && now() < a.cooldownUntil) return { skip: 'cooldown after losses' };
     if (!cfg.noPauses && now() < (a.pausedUntil || 0)) return { skip: 'drawdown breaker pause' };
@@ -1060,15 +1118,18 @@ function sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev) {
   if (notional < (s.venue === 'binance' ? 5 : 10)) return { skip: 'size below exchange minimum' };
   return { riskUsd: notional * (sd + 2 * f.taker), lev, notional, margin: notional / lev, tier: { name: 'Research 1%', explore: false, mult: 1 }, liq: Engine.liqPrice(entry, s.dir, lev, maxLev) };
 }
+const skipKey = (t) => t.split(' (')[0].split(':')[0].replace(/score -?\d+ below \d+/, 'score too low').replace(/fees would eat \d+% of the risk/, 'stop too tight for the fees').replace(/confluence \d+\/\d+/, 'not enough checks passed');
 function openPosition(a, s, m, entry, fillT) {
   const z = sizeFor(a, s, m, entry);
   if (z.skip && z.silent) return { skip: z.skip };
-  if (z.skip) { const k = z.skip.split(' (')[0].split(':')[0].replace(/score \d+ below \d+/, 'score too low'); const kk = (a.id !== 'research' && famOf(s.setup) === 'research') ? 'RESEARCH CALL: ' + k : k; a.skips[kk] = (a.skips[kk] || 0) + 1; return { skip: z.skip }; }
+  if (z.skip) { const k = skipKey(z.skip); const kk = (a.id !== 'research' && famOf(s.setup) === 'research') ? 'RESEARCH CALL: ' + k : k; a.skips[kk] = (a.skips[kk] || 0) + 1; return { skip: z.skip }; }
   const rule = a.id === 'flat' || a.id === 'aggressive' ? 'std' : exitFor(s);
   const tr = newTracker(s, rule, entry, fillT);
   const p = { id: uid(), acct: a.id, sig: s.id, coin: s.coin, venue: m.venue || 'pump', kind: s.kind, tf: s.tf, style: s.style, setup: s.setup, grade: s.grade, dir: s.dir, score: a.id === 'challenger' ? s.scoreC : s.score,
     tier: z.tier ? z.tier.name + (z.tier.explore ? ' (explore)' : '') : null, entry, stop: s.stop, riskUsd: z.riskUsd, notional: z.notional, coins: z.notional / entry, lev: z.lev, margin: z.margin, liq: z.liq,
     openT: fillT, tr, left: 1, realised: 0, fundingUsd: 0, reason: s.reason, exitRule: rule };
+  // opening conditions are frozen here and never rewritten, so any trade can be re-checked later
+  p.plan = { equity: +equityOf(a).toFixed(2), riskUsd: +(p.coins * Math.abs(entry - s.stop)).toFixed(4), riskPct: +(p.coins * Math.abs(entry - s.stop) / equityOf(a) * 100).toFixed(3), stop: s.stop, tp1: s.tp1, tp2: s.tp2, lev: z.lev, margin: z.margin, slipUsd: +(p.coins * Math.abs(entry - (entry / (1 + s.dir * (cfg.slippagePct[s.kind] || 0.03) / 100)))).toFixed(4) };
   a.positions.push(p);
   return { pos: p.id, risk: +z.riskUsd.toFixed(2), lev: z.lev, rule };
 }
@@ -1089,7 +1150,8 @@ function closePosition(a, p, t) {
   const r = pnl / p.riskUsd; a.sumR += r; a.pnl += pnl; a.fees += entryFee + (p.exitFees || 0);
   const c = { id: p.id, acct: a.id, sig: p.sig, coin: p.coin, venue: p.venue || 'pump', kind: p.kind, tf: p.tf, style: p.style, setup: p.setup, grade: p.grade, dir: p.dir, score: p.score, tier: p.tier, entry: p.entry, stop: p.stop,
     exit: p.tr.fills.length ? p.tr.fills[p.tr.fills.length - 1].px : null, reason: p.liquidated ? 'LIQUIDATED' : p.tr.reason, exitRule: p.exitRule, lev: p.lev, riskUsd: p.riskUsd, notional: p.notional,
-    pnl, r, fees: entryFee + (p.exitFees || 0), funding: p.fundingUsd, openT: p.openT, closeT: t, mfe: p.tr.maxFav, mae: p.tr.minFav, why: p.reason, balance: a.cash };
+    pnl, r, fees: entryFee + (p.exitFees || 0), funding: p.fundingUsd, openT: p.openT, closeT: t, mfe: p.tr.maxFav, mae: p.tr.minFav, why: p.reason, balance: a.cash, margin: p.margin, coins: p.coins, liq: p.liq, plan: p.plan || null,
+    gross: pnl + entryFee + (p.exitFees || 0) - (p.liquidated ? 0 : p.fundingUsd || 0), acctRetPct: p.plan && p.plan.equity ? +(pnl / p.plan.equity * 100).toFixed(3) : null };
   a.closed.unshift(c); if (a.closed.length > 300) a.closed.pop();
   addDaily(a, c);
   fs.appendFileSync(path.join(DIR, `trades-${a.id}.jsonl`), JSON.stringify(c) + '\n');
@@ -1141,7 +1203,7 @@ function makeSignal(m, tf, raw, bars, S, ci, ctx) {
   s.combo = { status: cs.status, n: cs.n, mean: +(cs.mean || 0).toFixed(3), win: cs.win };
   s.exitRule = exitFor(s); s.tier = tierOf(s.score).name;
   s.why = topReasons(learn.weights.champ, s.x);
-  s.reason = `Score ${s.score}: ${s.grade}-grade ${s.setup} on ${TF_LABEL[tf]} (${s.style}). ${s.why.join(', ')}. Setup record: ${cs.n} trades, ${fmt(cs.mean || 0)}R avg (${cs.status}). Exit: ${RULE_LABEL[s.exitRule]}.`;
+  s.reason = `Score ${s.score}: ${s.grade}-grade ${s.setup} on ${TF_LABEL[tf]} (${s.style}). ${s.why.join(', ')}. Setup record: ${cs.n} trades, ${pr(cs.mean || 0)} avg (${cs.status}). Exit: ${RULE_LABEL[s.exitRule]}.`;
   delete s.checksRaw;
   counters.signals++;
   return s;
@@ -1177,16 +1239,60 @@ function onTrackersDone(res) {
   const sig = SIGS.find(x => x.id === s.id); if (sig) sig.result = out;
 }
 let researchCount = 0;
+// A trade can miss candles (its coin was dropped from the list, the server was down, or it came back with recovered history).
+// Replay exactly what it missed — minute by minute for stops and targets, candle by candle for the indicator exits — before anything else runs.
+const BACK_WAIT = new Set();
+async function catchUpTrades(deadline) {
+  BACK_WAIT.clear(); const by = new Map(), add = (coin, tr, x) => { if (tr.done) return; if (!by.has(coin)) by.set(coin, []); by.get(coin).push({ tr, ...x }); };
+  for (const res of ST.trackers) for (const tr of res.trackers) add(res.meta.coin, tr, { tf: res.meta.tf });
+  for (const a of Object.values(ST.accounts)) for (const p of a.positions) add(p.coin, p.tr, { tf: p.tf, p });
+  let coins = 0, n = 0;
+  for (const [coin, list] of by) {
+    const m = M.get(coin); if (!m || !m.ready) { BACK_WAIT.add(coin); continue; }
+    const own = m.bars['1m'] || [], first = own.length ? own[0].timestamp : now(), late = list.filter(x => x.tr.checkedTo < first); if (!late.length) continue;
+    if (Date.now() > deadline) { BACK_WAIT.add(coin); continue; }
+    try {
+      const from = Math.min(...late.map(x => x.tr.checkedTo)), nowT = now(), m1 = (await fetchBars(coin, '1m', Math.min(4990, Math.ceil((nowT - from) / MIN) + 3))).filter(b => b.timestamp + MIN <= nowT);
+      const T = {};
+      for (const tf of new Set(late.map(x => x.tf))) {
+        let bars = barsOf(m, tf); const need = from - 70 * IV_MS[tf];
+        if (!bars.length || bars[0].timestamp > need) bars = await fetchBars(coin, tf, Math.min(4990, Math.ceil((nowT - need) / IV_MS[tf]) + 2));
+        T[tf] = { bars, S: bars.length >= 60 ? Engine.series(bars) : null, ctx: { htfAt: htfAtFor(m, HTF[tf], tf), htfLabel: TF_LABEL[HTF[tf]], funding: m.funding } };
+      }
+      for (const x of late) {
+        const { tr, tf, p } = x, { bars, S, ctx } = T[tf], ms = IV_MS[tf]; let k = bars.findIndex(b => b.timestamp + ms > tr.checkedTo); if (k < 0) k = bars.length;
+        for (const b of m1) {
+          const end = b.timestamp + MIN; if (b.timestamp < tr.checkedTo) continue;
+          if (p) { const L = p.dir === 1, liqHit = L ? b.low <= p.liq && p.liq > tr.stop : b.high >= p.liq && p.liq < tr.stop; if (liqHit) { tr.checkedTo = end; p.liquidated = true; trFill(tr, tr.left, p.liq, false, 'LIQUIDATED', end); break; } }
+          tr.checkedTo = end; tr1m(tr, b); if (tr.done) break;
+          while (S && k < bars.length && bars[k].timestamp + ms <= end) { if (bars[k].timestamp + ms === end && k >= 55) trTf(tr, bars, S, k, ctx); k++; if (tr.done) break; }
+          if (tr.done) break;
+        }
+        n++;
+      }
+      coins++;
+    } catch (e) { BACK_WAIT.add(coin); log('Catch-up failed for', coin, e.message); }
+  }
+  if (n) log(`Caught up ${n} trades on ${coins} markets that had missed prices`);
+  if (BACK_WAIT.size) log(`Waiting for prices: ${[...BACK_WAIT].slice(0, 12).join(', ')}`);
+  for (const a of Object.values(ST.accounts)) for (const p of [...a.positions].filter(p => p.tr.done)) settle(a, p, p.tr.exitT || now());
+  for (const res of ST.trackers.filter(r => r.trackers.every(t => t.done))) { ST.trackers = ST.trackers.filter(x => x !== res); onTrackersDone(res); }
+  // a market that no longer exists anywhere: close at the entry price after 3 days instead of leaving it open for ever
+  if (venueStatus.pump === 'ok') { const gone = (c, t) => !M.has(c) && now() - t > 3 * DAY;
+    for (const a of Object.values(ST.accounts)) for (const p of a.positions.filter(p => gone(p.coin, p.openT))) { trFill(p.tr, p.tr.left, p.entry, false, 'Market delisted', now()); settle(a, p, now()); }
+    ST.trackers = ST.trackers.filter(r => !gone(r.meta.coin, r.meta.fillT)); }
+  for (const a of Object.values(ST.accounts)) a.closed.sort((x, y) => y.closeT - x.closeT);
+}
 function processCoin(m) {
-  const arr = m.bars['1m'] || [], nowT = now();
+  const arr = m.bars['1m'] || [], nowT = now(), wait = BACK_WAIT.has(m.coin);
   // 1) price exits on closed 1m candles: research trackers + every account's positions
-  const resList = ST.trackers.filter(r => r.meta.coin === m.coin);
+  const resList = wait ? [] : ST.trackers.filter(r => r.meta.coin === m.coin);
   for (const res of resList) {
     for (const tr of res.trackers) { if (tr.done) continue; for (const b of arr) { if (b.timestamp < tr.checkedTo || b.timestamp + MIN > nowT) continue; tr.checkedTo = b.timestamp + MIN; tr1m(tr, b); if (tr.done) break; } }
     if (res.trackers.every(t => t.done)) { ST.trackers = ST.trackers.filter(x => x !== res); onTrackersDone(res); }
     else if (nowT - res.meta.fillT > 30 * IV_MS[res.meta.tf] + 2 * DAY) { for (const tr of res.trackers) if (!tr.done) trFill(tr, tr.left, m.cur1m ? m.cur1m.close : tr.entry, false, 'Expired', nowT); ST.trackers = ST.trackers.filter(x => x !== res); onTrackersDone(res); }
   }
-  for (const a of Object.values(ST.accounts)) for (const p of a.positions.filter(p => p.coin === m.coin)) {
+  if (!wait) for (const a of Object.values(ST.accounts)) for (const p of a.positions.filter(p => p.coin === m.coin)) {
     const tr = p.tr;
     for (const b of arr) {
       if (b.timestamp < tr.checkedTo || b.timestamp + MIN > nowT) continue;
@@ -1207,8 +1313,8 @@ function processCoin(m) {
     const S = Engine.series(bars);
     const ctx = { htfAt: htfAtFor(m, HTF[tf], tf), htfLabel: TF_LABEL[HTF[tf]], funding: m.funding };
     for (const res of resList) if (res.meta.tf === tf) for (const tr of res.trackers) trTf(tr, bars, S, ci, ctx);
-    for (const a of Object.values(ST.accounts)) for (const p of a.positions.filter(p => p.coin === m.coin && p.tf === tf)) { trTf(p.tr, bars, S, ci, ctx); settle(a, p, ts + ms); }
-    const cands = [];
+    if (!wait) for (const a of Object.values(ST.accounts)) for (const p of a.positions.filter(p => p.coin === m.coin && p.tf === tf)) { trTf(p.tr, bars, S, ci, ctx); settle(a, p, ts + ms); }
+    const cands = []; if (m.held) continue;
     const core = Engine.detectSetup(bars, S, ci, ctx); if (core) cands.push(core);
     for (const raw of extraSetups(m, tf, bars, S, ci)) cands.push(raw);
     for (const c of cands) {
@@ -1333,13 +1439,13 @@ async function learnNow(reason = 'weekly') {
       learn.weights.chal = full; learn.chalBirth = { t: now(), brainEq: equityOf(A.brain) };
       const diffs = FEATS.map(f => ({ f, d: full[f] - (champ[f] || 0) })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 4)
         .map(o => `${FEAT_LABEL[o.f]} ${o.d > 0 ? 'matters more' : 'matters less'}`);
-      note('1 · Checklist weights', `New weights predicted unseen trades better (top-30% picks ${fmt(trN)}R vs ${fmt(trC)}R). Testing them in the Challenger account: ${diffs.join('; ')}.`);
+      note('1 · Checklist weights', `New weights predicted unseen trades better (top-30% picks ${pr(trN)} vs ${pr(trC)}). Testing them in the Challenger account: ${diffs.join('; ')}.`);
     } else note('1 · Checklist weights', `Re-fit didn't beat current weights on the newest ${test.length} trades — keeping them.`);
   }
   ensureAccounts();
   // ---- method 2: setup allocation (live from COMBO) — report changes ----
   const snap = learn.comboSnap || {}, nextSnap = {};
-  for (const c of COMBO.values()) { const s = comboStatus(c).status; nextSnap[c.key] = s; if (snap[c.key] && snap[c.key] !== s) note('2 · Setup allocation', `${c.setup} ${TF_LABEL[c.tf]} ${c.kind}: ${snap[c.key]} → ${s} (${(c.sum / c.n).toFixed(2)}R avg over ${c.n}).`); }
+  for (const c of COMBO.values()) { const s = comboStatus(c).status; nextSnap[c.key] = s; if (snap[c.key] && snap[c.key] !== s) note('2 · Setup allocation', `${c.setup} ${TF_LABEL[c.tf]} ${c.kind}: ${snap[c.key]} → ${s} (${pr(c.sum / c.n)} avg over ${c.n}).`); }
   learn.comboSnap = nextSnap;
   // ---- method 3: best exit per setup (chosen on older trades, confirmed on newer) ----
   for (const c of COMBO.values()) {
@@ -1350,7 +1456,7 @@ async function learnNow(reason = 'weekly') {
     const prev = learn.exitChoice[c.key] && learn.exitChoice[c.key].rule;
     if (best !== 'std' && mean(c.v[best].recent.slice(split)) > mean(std.recent.slice(split))) {
       learn.exitChoice[c.key] = { rule: best, avg: +mean(c.v[best].recent).toFixed(3), stdAvg: +mean(std.recent).toFixed(3), n: L };
-      if (prev !== best) note('3 · Exits', `${c.setup} ${TF_LABEL[c.tf]} ${c.kind}: switch exit to "${RULE_LABEL[best]}" (${fmt(mean(c.v[best].recent))}R vs ${fmt(mean(std.recent))}R).`);
+      if (prev !== best) note('3 · Exits', `${c.setup} ${TF_LABEL[c.tf]} ${c.kind}: switch exit to "${RULE_LABEL[best]}" (${pr(mean(c.v[best].recent))} vs ${pr(mean(std.recent))}).`);
     } else if (prev) { delete learn.exitChoice[c.key]; note('3 · Exits', `${c.setup} ${TF_LABEL[c.tf]} ${c.kind}: learned exit stopped confirming — back to default.`); }
   }
   // ---- method 4: market mood (applied live) — summarise what is being avoided ----
@@ -1361,11 +1467,11 @@ async function learnNow(reason = 'weekly') {
   const userOff = learn.rules.filter(r => !r.enabled);
   const fresh = mined.filter(r => !userOff.some(u => u.text === r.text));
   const old = learn.rules.filter(r => r.enabled);
-  for (const r of fresh) if (!old.some(o => o.text === r.text)) note('5 · Mistake memory', `New rule: ${r.text} (${r.n} trades, ${fmt(r.mean)}R; confirmed on ${r.testN} newer, ${fmt(r.testMean)}R).`);
+  for (const r of fresh) if (!old.some(o => o.text === r.text)) note('5 · Mistake memory', `New rule: ${r.text} (${r.n} trades, ${pr(r.mean)}; confirmed on ${r.testN} newer, ${pr(r.testMean)}).`);
   for (const o of old) if (!fresh.some(r => r.text === o.text)) note('5 · Mistake memory', `Retired rule (no longer confirmed): ${o.text}.`);
   learn.rules = [...fresh, ...userOff];
   saveLearn(); saveState();
-  if (cfg.openrouterKey) aiReview().catch(e => log('AI review failed', e.message));
+  if (cfg.openrouterKey) await aiReview().catch(e => log('AI review failed', e.message));   // wait for it: in one-shot mode the process exits right after
 }
 
 // --- weekly AI coach via OpenRouter ---
@@ -1373,9 +1479,9 @@ async function aiReview() {
   const A = ST.accounts, acc = Object.values(A).map(a => ({ name: a.name, balance: +equityOf(a).toFixed(2), start: a.start, trades: a.n, winRate: a.n ? +(a.w / a.n).toFixed(2) : null, avgR: a.n ? +(a.sumR / a.n).toFixed(2) : null, maxDD: +(a.maxDD * 100).toFixed(1) }));
   const combos = [...COMBO.values()].filter(c => c.n >= 20).map(c => ({ setup: c.setup, tf: c.tf, kind: c.kind, n: c.n, avgR: +(c.sum / c.n).toFixed(2), status: comboStatus(c).status })).sort((a, b) => b.avgR - a.avgR);
   const wk = (A.brain.closed || []).filter(c => c.closeT > now() - 7 * DAY);
-  const sample = [...wk].sort((a, b) => b.r - a.r); const pick = [...sample.slice(0, 8), ...sample.slice(-8)].map(c => ({ coin: c.coin, tf: c.tf, setup: c.setup, grade: c.grade, dir: c.dir === 1 ? 'long' : 'short', score: c.score, r: +c.r.toFixed(2), exit: c.reason, why: c.why }));
+  const sample = [...wk].sort((a, b) => b.r - a.r); const pick = [...sample.slice(0, 8), ...sample.slice(-8)].map(c => ({ riskedUsd: +c.riskUsd.toFixed(2), pnlUsd: +c.pnl.toFixed(2), leverage: c.lev, entry: c.entry, stop: c.stop, exitPrice: c.exit, pctOfRisk: Math.round(c.r * 100), coin: c.coin, tf: c.tf, setup: c.setup, grade: c.grade, dir: c.dir === 1 ? 'long' : 'short', score: c.score, exit: c.reason, why: c.why }));
   const prompt = `You are a blunt, experienced trading coach reviewing one week of a paper-trading bot on Hyperliquid perps (traded via Pump.fun, ~0.095% fee per side). Starting balances were $${cfg.startBalance}.
-Write a short weekly note for the owner, a non-technical trader on his phone: 1) what worked, 2) what lost money and why, 3) three specific rules to follow in real trading next week, 4) one thing the bot should test. Use plain words, $ and %, max 250 words. Do not promise profits. Data (JSON):
+Write a short weekly note for the owner, a non-technical trader on his phone: 1) what worked, 2) what lost money and why, 3) three specific rules to follow in real trading next week, 4) one thing the bot should test. Use plain words, $ and % only. Never write "R", "1R", "R-multiple" or "expectancy"; say "% of the money risked" instead. For trades, say how much was risked in $, where the stop was and whether the size fitted the account. Do not change any setting yourself; only recommend. Max 250 words. Do not promise profits. Data (JSON):
 ${JSON.stringify({ accounts: acc, bestCombos: combos.slice(0, 10), worstCombos: combos.slice(-10), learningChanges: learn.changes.slice(0, 12), avoidRules: learn.rules.filter(r => r.enabled).map(r => r.text), brainTradesThisWeek: wk.length, bestAndWorst: pick })}`;
   const r = await fetch(AIP().url + '/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${cfg.openrouterKey}`, 'content-type': 'application/json', 'x-title': 'Perps Shadow' },
     body: JSON.stringify({ model: AIP().model, messages: [{ role: 'user', content: prompt }], max_tokens: 700 }) });
@@ -1403,9 +1509,9 @@ const MODE = {};   // per-mode tally, rebuilt from the full trade files at start
 function buildModes(a) { const t = MODE[a.id] = {}; try { const f = path.join(DIR, `trades-${a.id}.jsonl`); if (fs.existsSync(f)) for (const ln of fs.readFileSync(f, 'utf8').split('\n')) { if (!ln.trim()) continue; try { const c = JSON.parse(ln), k = modeOf(a, c), m = t[k] || (t[k] = { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }); m.n++; if (c.pnl > 0) m.w++; m.pnl += c.pnl; m.r += c.r || 0; m.fees += c.fees || 0; } catch (e) { } } } catch (e) { } }
 function addMode(a, c) { if (!MODE[a.id]) buildModes(a); const k = modeOf(a, c), m = MODE[a.id][k] || (MODE[a.id][k] = { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }); m.n++; if (c.pnl > 0) m.w++; m.pnl += c.pnl; m.r += c.r || 0; m.fees += c.fees || 0; }   // called before the trade is appended to its file, so no double count
 function modeStatsOf(a) { if (!MODE[a.id]) buildModes(a); const o = {}; for (const k of ['own', 'research']) { const m = MODE[a.id][k] || { n: 0, w: 0, pnl: 0, r: 0, fees: 0 }; o[k] = { n: m.n, win: m.n ? +(m.w / m.n).toFixed(3) : null, avgR: m.n ? +(m.r / m.n).toFixed(3) : null, pnl: +m.pnl.toFixed(2), fees: +m.fees.toFixed(2) }; } return o; }
-function addDaily(a, c, replay) { if (!replay) addMode(a, c); const d = istDay(c.closeT), x = (a.daily = a.daily || {})[d] || (a.daily[d] = { n: 0, w: 0, pnl: 0, r: 0 }); x.n++; if (c.pnl > 0) x.w++; x.pnl = +(x.pnl + c.pnl).toFixed(4); x.r = +(x.r + (c.r || 0)).toFixed(4); }
+function addDaily(a, c, replay) { if (!replay) addMode(a, c); const d = istDay(c.closeT), x = (a.daily = a.daily || {})[d] || (a.daily[d] = { n: 0, w: 0, pnl: 0, r: 0 }); x.gw = +((x.gw || 0) + Math.max(0, c.pnl)).toFixed(4); x.gl = +((x.gl || 0) + Math.max(0, -c.pnl)).toFixed(4); x.n++; if (c.pnl > 0) x.w++; x.pnl = +(x.pnl + c.pnl).toFixed(4); x.r = +(x.r + (c.r || 0)).toFixed(4); }
 function ensureDaily(a) {
-  if (a.dailyBuilt) return; a.daily = {};
+  if (a.dailyBuilt && a.dailyV === 2) return; a.daily = {}; a.dailyV = 2;
   try { const f = path.join(DIR, `trades-${a.id}.jsonl`); if (fs.existsSync(f)) for (const ln of fs.readFileSync(f, 'utf8').split('\n')) { if (!ln.trim()) continue; try { addDaily(a, JSON.parse(ln), true); } catch (e) {} } } catch (e) {}
   a.dailyBuilt = true;
 }
@@ -1413,7 +1519,7 @@ function periodPnl(a) {
   ensureDaily(a);
   const t = new Date(now() + 330 * MIN), day = t.toISOString().slice(0, 10), dow = (t.getUTCDay() + 6) % 7;
   const wk = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - dow)).toISOString().slice(0, 10), mo = day.slice(0, 7);
-  const sum = (f) => { const o = { n: 0, w: 0, pnl: 0, r: 0 }; for (const [d, x] of Object.entries(a.daily)) if (f(d)) { o.n += x.n; o.w += x.w; o.pnl += x.pnl; o.r += x.r; } o.pnl = +o.pnl.toFixed(2); o.r = +o.r.toFixed(2); return o; };
+  const sum = (f) => { const o = { n: 0, w: 0, pnl: 0, r: 0, gw: 0, gl: 0 }; for (const [d, x] of Object.entries(a.daily)) if (f(d)) { o.n += x.n; o.w += x.w; o.pnl += x.pnl; o.r += x.r; o.gw += x.gw || 0; o.gl += x.gl || 0; } o.pnl = +o.pnl.toFixed(2); o.r = +o.r.toFixed(2); return o; };
   const days = Object.keys(a.daily).sort().slice(-60);
   return { today: sum(d => d === day), week: sum(d => d >= wk), month: sum(d => d.startsWith(mo)), all: sum(() => true), daily: days.map(d => ({ d, ...a.daily[d], pnl: +a.daily[d].pnl.toFixed(2) })) };
 }
@@ -1425,7 +1531,7 @@ function acctSummary(a, curvePts = 120) {
     open: a.positions.length, todayPnl: +today.reduce((s, c) => s + c.pnl, 0).toFixed(2), todayN: today.length, cooldownUntil: cfg.noPauses ? 0 : a.cooldownUntil, lossStreak: a.lossStreak,
     skips: a.skips, expectancyR: a.n ? +(a.sumR / a.n).toFixed(3) : null, profitFactor: perf(a.closed).pf, pausedUntil: cfg.noPauses ? 0 : (a.pausedUntil || 0),
     byVenue: { pump: perf(a.closed.filter(c => (c.venue || 'pump') === 'pump')), binance: perf(a.closed.filter(c => c.venue === 'binance')) },
-    gate: { need: '200+ trades, positive expectancy, profit factor ≥ 1.2, max drawdown < 20%', pass: a.n >= 200 && a.sumR / a.n > 0 && (perf(a.closed).pf || 0) >= 1.2 && a.maxDD < 0.2 },
+    gate: { need: '200+ trades, a positive average result, at least $1.20 won per $1 lost, and a worst drop under 20%', pass: a.n >= 200 && a.sumR / a.n > 0 && (perf(a.closed).pf || 0) >= 1.2 && a.maxDD < 0.2 },
     periods: periodPnl(a),
     curve: a.curve.filter((_, i) => i % step === 0 || i === a.curve.length - 1) };
 }
@@ -1471,7 +1577,7 @@ function learningJson() {
   const wl = (W) => W ? FEATS.map(f => ({ key: f, label: FEAT_LABEL[f], w: W[f] || 0 })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)) : null;
   return { lastRun: learn.lastRun, changes: learn.changes.slice(0, 80), rules: learn.rules, champ: wl(learn.weights.champ), chal: wl(learn.weights.chal), chalBirth: learn.chalBirth,
     exitChoice: learn.exitChoice, reviews: learn.reviews.slice(0, 10), aiEnabled: !!cfg.openrouterKey, minRecords: 300, research: researchCount,
-    aiSignals: { enabled: !!(cfg.openrouterKey && cfg.aiSignals), model: cfg.aiSignalModel, today: ST.aiDay || null, dailyMax: cfg.aiDailyMax,
+    aiSignals: { enabled: !!(cfg.openrouterKey && cfg.aiSignals), model: AIP().model, today: ST.aiDay || null, dailyMax: aiCap(), freeTier: aiFree,
       stats: Object.fromEntries(Object.entries(AISTAT).map(([k, a]) => [k, { n: a.n, win: a.n ? +(a.w / a.n).toFixed(3) : null, avgR: a.n ? +(a.sum / a.n).toFixed(3) : null }])) } };
 }
 function summaryJson(pts) { return Object.assign({ version: VERSION, time: now(), feed: wsUp ? 'live' : (MOCK ? 'mock' : 'down'), markets: M.size, ready: [...M.values()].filter(m => m.ready).length, tradfi: [...M.values()].filter(m => m.kind === 'tradfi').length,
@@ -1528,8 +1634,8 @@ function weeklyReview() {
   const all = perf(list), best = rows[0] || null, worst = rows.length > 1 ? rows[rows.length - 1] : null;
   const venues = { pump: perf(list.filter(c => (c.venue || 'pump') === 'pump')), binance: perf(list.filter(c => c.venue === 'binance')) };
   const text = !list.length ? 'No closed trades in the last 7 days.' :
-    `Last 7 days: ${all.n} trades, ${(all.win * 100).toFixed(0)}% won, ${fmt(all.pnl)}$ (avg ${fmt(all.avgR)}R). ` +
-    (best ? `Best: ${best.key} (${fmt(best.avgR)}R over ${best.n}). ` : '') + (worst && worst.avgR < 0 ? `Worst: ${worst.key} (${fmt(worst.avgR)}R over ${worst.n}). ` : '') +
+    `Last 7 days: ${all.n} trades, ${(all.win * 100).toFixed(0)}% won, ${all.pnl >= 0 ? '+' : '−'}$${Math.abs(all.pnl).toFixed(2)} (avg ${pr(all.avgR)}). ` +
+    (best ? `Best: ${best.key} (${pr(best.avgR)} over ${best.n}). ` : '') + (worst && worst.avgR < 0 ? `Worst: ${worst.key} (${pr(worst.avgR)} over ${worst.n}). ` : '') +
     (worst && worst.avgR < 0 ? `One rule to try: pause "${worst.key}" for a week.` : 'One rule to try: keep risk per trade unchanged and let the sample grow.');
   return { t: now(), all, venues, best, worst, text };
 }
@@ -1660,7 +1766,7 @@ function aiFacts(s) {
 async function aiOpinion(s) {
   const facts = aiFacts(s);
   const messages = [
-    { role: 'system', content: 'You are an experienced perps trader giving a calibrated second opinion on ONE setup from a rule-based bot. Judge only from the facts given; do not invent news. Estimate pWin = probability price reaches TP1 (1.5R) before the stop. The trade is worth taking when pWin*1.5 - (1-pWin) - feesAsShareOfRisk > 0.05. Use setupTrackRecord (n, mean R after fees) as the base rate and adjust for trend alignment, higher-timeframe trend, BTC direction, funding crowding, stop size vs ATR, and how stretched price is. Verdicts: "take" = positive expectancy now; "wait" = good idea but poor entry/timing (e.g. chasing, stop inside noise); "skip" = negative expectancy. Do not default to skip — say take when the numbers support it. Reply with JSON only: {"verdict":"take"|"skip"|"wait","pWin":0-1,"confidence":0-100,"reason":"max 30 words, plain English","risks":["max 3 short risks"]}.' },
+    { role: 'system', content: 'You are an experienced perps trader giving a calibrated second opinion on ONE setup from a rule-based bot. Judge only from the facts given; do not invent news. Estimate pWin = probability price reaches TP1 (1.5 times the stop distance) before the stop. The trade is worth taking when pWin*1.5 - (1-pWin) - feesAsShareOfRisk > 0.05. Use setupTrackRecord (n, mean result after fees as a multiple of the money risked) as the base rate and adjust for trend alignment, higher-timeframe trend, BTC direction, funding crowding, stop size vs ATR, and how stretched price is. Verdicts: "take" = positive expectancy now; "wait" = good idea but poor entry/timing (e.g. chasing, stop inside noise); "skip" = negative expectancy. Do not default to skip — say take when the numbers support it. Reply with JSON only: {"verdict":"take"|"skip"|"wait","pWin":0-1,"confidence":0-100,"reason":"max 30 words, plain English, never use the trading term R","risks":["max 3 short risks"]}.' },
     { role: 'user', content: JSON.stringify(facts) },
   ];
   const body = { model: AIP().model, messages, max_tokens: 1500, temperature: 0.2, reasoning: { enabled: false }, response_format: { type: 'json_object' } };
@@ -1681,17 +1787,26 @@ async function aiOpinion(s) {
   return { v, c: clamp(Math.round(+o.confidence || 0), 0, 100), p: o.pWin != null && isFinite(+o.pWin) ? clamp(+o.pWin, 0, 1) : null, why: String(o.reason || '').slice(0, 240), risks: (Array.isArray(o.risks) ? o.risks : []).slice(0, 3).map(x => String(x).slice(0, 60)),
     model: res.j.model || cfg.aiSignalModel, t: now(), cost: res.j.usage && res.j.usage.cost != null ? +res.j.usage.cost : null };
 }
+// Free allowances: OpenRouter 50/day (1,000/day once the account has bought $10 of credit), others have their own. We stay just under.
+let aiFree = null;
+// which signals deserve the limited reviews: ones a bot is really trading, then proven setups, then the highest scores
+const aiRank = (s) => (s.taken && ['brain', 'research', 'flat', 'aggressive'].some(k => s.taken[k] && s.taken[k].pos) ? 200 : 0) + (s.combo && s.combo.status === 'ON' ? 100 : 0) + (s.score || 0);
+const aiCap = () => cfg.aiDailyMax > 0 ? cfg.aiDailyMax : (cfg.openrouterKey || '').startsWith('gsk_') ? 900 : (cfg.openrouterKey || '').startsWith('AIza') ? 200 : aiFree === false ? 900 : 45;
 async function aiReviewSignals(budgetMs = 150000) {
   if (!cfg.openrouterKey || !cfg.aiSignals || MOCK) return;
+  if (/openrouter\.ai/.test(AIP().url)) { try { const r = await fetch(AIP().url + '/key', { headers: { authorization: `Bearer ${cfg.openrouterKey}` }, signal: AbortSignal.timeout(8000) }), j = await r.json(); if (j && j.data && typeof j.data.is_free_tier === 'boolean') aiFree = j.data.is_free_tier; } catch (e) { } }
   const day = istDay(now()); if (!ST.aiDay || ST.aiDay.day !== day) ST.aiDay = { day, n: 0, fail: 0, cost: 0 };
   const fp = require('crypto').createHash('sha1').update(cfg.openrouterKey).digest('hex').slice(0, 10);
   if (ST.aiKeyFp !== fp) { if (ST.aiKeyFp) log('AI: new key detected — pause, counters and retries reset'); ST.aiKeyFp = fp; ST.aiDay = { day, n: 0, fail: 0, cost: 0 }; for (const x of SIGS) if (x.aiTries) x.aiTries = 0; }
   ST.aiv = ST.aiv || {};
   for (const [id, a] of Object.entries(ST.aiv)) if (now() - (a.t || 0) > 14 * DAY) delete ST.aiv[id];
-  const left = Math.max(0, cfg.aiDailyMax - ST.aiDay.n);
-  if (!left) { if (!ST.aiDay.capped) { ST.aiDay.capped = true; log(`AI: daily cap of ${cfg.aiDailyMax} reached — resumes tomorrow (IST)`); } return; }
+  ST.aiDay.cap = aiCap(); ST.aiDay.model = AIP().model;
+  // spread the allowance over the day, so afternoon and night signals get a review too (it used to be gone by 7 AM)
+  const passed = ((now() + 330 * MIN) % DAY) / DAY, left = Math.max(0, Math.min(aiCap(), Math.ceil(aiCap() * passed) + 2) - ST.aiDay.n);
+  if (!left) return;
   if (ST.aiDay.blockedUntil && now() < ST.aiDay.blockedUntil) return;     // key/credit problem: retry every 30 min, not every run
-  const todo = SIGS.filter(s => s.fam !== 'baseline' && !s.ai && (s.aiTries || 0) < 2 && now() - s.t < 45 * MIN).sort((a, b) => b.t - a.t).slice(0, Math.min(left, cfg.aiMaxPerRun));
+  const todo = SIGS.filter(s => s.fam !== 'baseline' && !s.ai && (s.aiTries || 0) < 2 && now() - s.t < 45 * MIN)
+    .sort((a, b) => aiRank(b) - aiRank(a) || b.t - a.t).slice(0, Math.min(left, cfg.aiMaxPerRun));
   if (!todo.length) return;
   const T0 = Date.now(); let i = 0, ok = 0, fail = 0, stop = false;
   const worker = async () => {
@@ -1703,7 +1818,7 @@ async function aiReviewSignals(budgetMs = 150000) {
   };
   await Promise.all(Array.from({ length: cfg.aiConcurrency }, worker));
   if (stop) ST.aiDay.blockedUntil = now() + 30 * MIN; else if (ok) { ST.aiDay.blockedUntil = 0; ST.aiDay.lastErr = ''; }
-  log(`AI: ${ok} signals reviewed, ${fail} failed · today ${ST.aiDay.n}/${cfg.aiDailyMax}${ST.aiDay.cost ? ` · $${ST.aiDay.cost.toFixed(3)} today` : ''}`);
+  log(`AI: ${ok} signals reviewed, ${fail} failed · today ${ST.aiDay.n}/${aiCap()}${ST.aiDay.cost ? ` · $${ST.aiDay.cost.toFixed(3)} today` : ''}`);
 }
 
 // =================== COMMANDS FROM THE APP + DAILY SUMMARY (via the Firebase room) ===================
@@ -1725,14 +1840,53 @@ async function processCommands() {
     log('Command', c.type, '→', text);
   }
 }
+// =================== TRADING BATTLE (referee) ===================
+// Everyone has a separate $500 paper wallet. Score = % change of wallet value (open trades included, after all fees) since the period began.
+// Weeks start Monday 00:00 IST, months on the 1st. The bot writes starting values and winners into your private Firebase room, never into the public repo.
+const BOT_IDS = ['brain', 'aggressive', 'flat', 'research'];
+const pKey = (name) => String(name || '').trim().toLowerCase().replace(/[.#$\[\]\/\s]+/g, '_');
+const tradeOwner = (t) => t.by || (t._by && !['Brain', 'Someone'].includes(t._by) ? t._by : null);
+async function arenaUpdate() {
+  if (!fbBase() || MOCK) return;
+  const [T, P, A0] = [(await fbFetch('/trades')).j || {}, (await fbFetch('/players')).j || {}, (await fbFetch('/arena')).j || {}];
+  const t = now(), day = istDay(t), wk = istWeek(t), mo = day.slice(0, 7), t0 = { week: Date.parse(wk + 'T00:00:00Z') - 330 * MIN, month: Date.parse(mo + '-01T00:00:00Z') - 330 * MIN };
+  const who = {};
+  for (const id of BOT_IDS) { const a = ST.accounts[id]; if (a) who['bot:' + id] = { name: a.name, bot: true, eq: equityOf(a), at: (x) => { let v = a.start; for (const [ct, cv] of a.curve) { if (ct <= x) v = cv; else break; } return v; } }; }
+  const add = (name) => { const k = pKey(name); if (k && !who[k]) { const p = P[k] || {}; who[k] = { name: p.name || name, start: +p.start > 0 ? +p.start : 500, tr: [] }; } return who[k]; };
+  for (const p of Object.values(P)) if (p && p.name) add(p.name);
+  for (const x of Object.values(T)) { if (!x || x.deleted || x.legacy) continue; const o = tradeOwner(x); if (o) { const w = add(o); if (w && w.tr) w.tr.push(x); } }
+  for (const w of Object.values(who)) if (w.tr) {
+    let eq = w.start; for (const x of w.tr) { if (x.status === 'CLOSED') eq += +x.pnl || 0; else if (x.status === 'OPEN') { const m = M.get(x.coin) || M.get(String(x.coin).replace(/^BN:(.+)USDT$/, '$1')); let v = m && m.cur1m ? m.cur1m.close : null; if (v == null) { try { const b = await fetchBars(x.coin, '1m', 3); v = b[b.length - 1].close; } catch (e) { v = x.entry; } }
+      eq += x.left * x.coins * x.dir * (v - x.entry) + (x.realised || 0) - x.notional * x.feeIn + (x.funding || 0); } }
+    w.eq = eq; w.at = (x0) => w.start + w.tr.filter(x => x.status === 'CLOSED' && (x.closeTime || 0) < x0).reduce((s, x) => s + (+x.pnl || 0), 0);
+  }
+  const marks = A0.marks || {}, winners = Object.values(A0.winners || {}), curve = A0.curve || {};
+  for (const [type, key, min] of [['week', wk, 3], ['month', mo, 10]]) {
+    let mk = marks[type];
+    if (mk && mk.key !== key) {                                            // period is over: settle it
+      const s0 = mk.t0, n = (id, w) => w.bot ? Object.entries(ST.accounts[id.slice(4)].daily || {}).filter(([d]) => type === 'week' ? istWeek(Date.parse(d + 'T06:00:00Z')) === mk.key : d.startsWith(mk.key)).reduce((s, [, x]) => s + x.n, 0) : w.tr.filter(x => x.status === 'CLOSED' && x.closeTime >= s0 && x.closeTime < t0[type]).length;
+      const ranks = Object.entries(mk.eq || {}).filter(([id]) => who[id]).map(([id, e0]) => { const w = who[id], c = n(id, w); return { id, name: w.name, bot: !!w.bot, ret: +((w.eq / e0 - 1) * 100).toFixed(2), n: c, ok: c >= min }; }).sort((x, y) => y.ok - x.ok || y.ret - x.ret);
+      const win = ranks.find(r => r.ok); winners.push({ type, key: mk.key, t, ranks: ranks.slice(0, 10), win: win ? win.id : null });
+      await fbFetch('/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: { '.sv': 'timestamp' }, by: 'Brain', text: win ? `🏆 ${win.name} won the ${type} (${win.ret >= 0 ? '+' : '−'}${Math.abs(win.ret).toFixed(2)}%, ${win.n} trades)` : `The ${type} ended with no qualified winner (${min}+ closed trades needed)`, key: `arena:${type}:${mk.key}` }) }).catch(() => {});
+      mk = null;
+    }
+    if (!mk) mk = { key, t0: t0[type], eq: {} };
+    const rolled = A0.marks && A0.marks[type] && A0.marks[type].key !== key;
+    for (const [id, w] of Object.entries(who)) if (!(mk.eq || (mk.eq = {}))[id]) mk.eq[id] = +(rolled ? w.eq : w.at(t0[type])).toFixed(4);
+    marks[type] = mk;
+  }
+  for (const [id, w] of Object.entries(who)) { const c = Array.isArray(curve[id]) ? curve[id] : Object.values(curve[id] || {}); if (!c.length || t - c[c.length - 1][0] >= HOUR) c.push([t, +w.eq.toFixed(2)]); curve[id] = c.slice(-800); }
+  await fbFetch('/arena', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t, marks, winners: winners.slice(-120), curve }) });
+  log(`Battle: ${Object.values(who).map(w => w.name + ' $' + w.eq.toFixed(0)).join(' · ')}`);
+}
 async function dailySummary() {
   const istNow = new Date(now() + 330 * MIN), day = istNow.toISOString().slice(0, 10);
   if (istNow.getUTCHours() < cfg.dailySummaryHourIST || ST.summaryDay === day) return;
   ST.summaryDay = day;
   const b = acctSummary(ST.accounts.brain, 2), lines = [`📊 Daily summary ${day}`, `Brain paper: $${b.equity} (${b.retPct >= 0 ? '+' : ''}${b.retPct}% total) · today ${fmt(b.todayPnl)}$ · ${b.trades} trades so far`];
   const lab = labJson(), on = lab.combos.filter(c => c.status === 'ON').sort((a, c) => c.avg - a.avg), worst = lab.combos.filter(c => c.n >= 30).sort((a, c) => a.avg - c.avg);
-  lines.push(on.length ? `Proven setups (after fees): ${on.slice(0, 3).map(c => `${c.setup} ${TF_LABEL[c.tf]} ${c.kind} ${c.avg >= 0 ? '+' : ''}${c.avg.toFixed(2)}R (${c.n})`).join(' · ')}` : 'No setup is proven after fees yet.');
-  if (worst.length) lines.push(`Worst: ${worst.slice(0, 2).map(c => `${c.setup} ${TF_LABEL[c.tf]} ${c.kind} ${c.avg.toFixed(2)}R`).join(' · ')}`);
+  lines.push(on.length ? `Proven setups (after fees): ${on.slice(0, 3).map(c => `${c.setup} ${TF_LABEL[c.tf]} ${c.kind} ${pr(c.avg)} (${c.n})`).join(' · ')}` : 'No setup is proven after fees yet.');
+  if (worst.length) lines.push(`Worst: ${worst.slice(0, 2).map(c => `${c.setup} ${TF_LABEL[c.tf]} ${c.kind} ${pr(c.avg)}`).join(' · ')}`);
   if (fbBase()) {
     try {
       const tr = Object.values((await fbFetch('/trades')).j || {}).filter(t => t && !t.deleted && t.status === 'CLOSED' && t.closeDay === day);
@@ -1769,6 +1923,14 @@ function manualClosePart(t, frac, price, why, maker, at) { // same maths as the 
     Object.assign(t, { status: 'CLOSED', exit: price, exitTime: at, closeTime: at, closeDay: istDay(at), pnl, r: pnl / t.riskUsd, reasonOut: why });
   }
 }
+const manualLiq = (t, e) => String(t.coin).startsWith('BN:') ? e * (1 - t.dir * (1 / t.lev - (/^BN:(BTC|ETH)USDT$/.test(t.coin) ? 0.004 : 0.01))) : Engine.liqPrice(e, t.dir, t.lev, t.maxLev);
+// funding on your own trades: the app books it every hour while it is open; this books the hours when both phones are closed
+function manualFunding(t) {
+  if (t.status !== 'OPEN') return false; const h = Math.floor(now() / HOUR), m = M.get(t.coin) || M.get(String(t.coin).replace(/^BN:(.+)USDT$/, '$1')), every = String(t.coin).startsWith('BN:') ? 8 : 1;
+  const last = t.fundHour != null ? t.fundHour : Math.floor((t.openTime || now()) / HOUR); if (!m || m.funding == null || h <= last) return false;
+  let n = 0; for (let k = Math.max(last + 1, h - 72); k <= h; k++) if (k % every === 0) n++; if (!n) return false;
+  t.funding = (t.funding || 0) - t.dir * t.notional * t.left * m.funding * every * n; t.fundHour = h; return true;
+}
 function replayManual(t, bars) { // closed 1m candles, oldest first; when stop and target touch in one candle, assume the stop (worst case)
   const notes = [];
   for (const b of bars) {
@@ -1777,8 +1939,10 @@ function replayManual(t, bars) { // closed 1m candles, oldest first; when stop a
       if (!(t.dir === 1 ? b.low <= t.limit : b.high >= t.limit)) continue;
       const fillPx = t.limit, R = Math.abs(fillPx - t.initStop);
       Object.assign(t, { status: 'OPEN', entry: fillPx, openTime: at, notional: t.coins * fillPx, margin: t.coins * fillPx / t.lev, tp1: fillPx + t.dir * 1.5 * R, tp2: fillPx + t.dir * 3 * R,
-        tp1Done: false, liq: Engine.liqPrice(fillPx, t.dir, t.lev, t.maxLev), riskUsd: t.coins * fillPx * (R / fillPx + t.feeIn + t.feeOut) });
+        tp1Done: false, liq: manualLiq(t, fillPx), riskUsd: t.coins * fillPx * (R / fillPx + t.feeIn + t.feeOut) });
       if (t.tpMode === 'single' && t.tp) { t.tp1 = t.tp; t.tp2 = t.tp; }
+      if (t.tpMode === 'trail') { t.tp1 = null; t.tp2 = null; }
+      if (t.plan) Object.assign(t.plan, { entry: fillPx, at });
       notes.push(`limit filled at ${px(fillPx)}`);
       continue;                                    // the fill candle itself is not checked for exits (we don't know the order inside it)
     }
@@ -1820,7 +1984,8 @@ async function checkManualTrades() {
     catch (e) { log('Manual trades: candles failed for', t.coin, e.message); continue; }
     checked++;
     if (!bars.length) continue;
-    const before = JSON.stringify(t), tt = JSON.parse(before), notes = replayManual(tt, bars);
+    const before = JSON.stringify(t), tt = JSON.parse(before), funded = manualFunding(tt), notes = replayManual(tt, bars);
+    if (!notes.length && funded) notes.push('funding');
     if (!notes.length) { ST.manual[id] = bars[bars.length - 1].timestamp + MIN; continue; }
     if (notes.length === 1 && notes[0] === 'trailing stop moved' && tt.status === 'OPEN' && Math.abs(tt.stop - t.stop) < (tt.trailDist || 0) * 0.25) { ST.manual[id] = bars[bars.length - 1].timestamp + MIN; continue; }   // tiny trail moves: don't spam writes
     try {
@@ -1829,7 +1994,8 @@ async function checkManualTrades() {
       tt._u = now(); tt._by = 'Brain';
       await fbFetch('/trades/' + encodeURIComponent(id), { method: 'PUT', headers: { 'if-match': cur.etag, 'content-type': 'application/json' }, body: JSON.stringify(tt) });
       ST.manual[id] = bars[bars.length - 1].timestamp + MIN; changed++;
-      const side = tt.dir === 1 ? 'long' : 'short', res = tt.status === 'CLOSED' ? ` · ${tt.pnl >= 0 ? '+' : '−'}$${Math.abs(tt.pnl).toFixed(2)} (${fmt(tt.r)}R)` : '';
+      if (notes.length === 1 && notes[0] === 'funding') continue;      // booked quietly, no message
+      const side = tt.dir === 1 ? 'long' : 'short', res = tt.status === 'CLOSED' ? ` · ${tt.pnl >= 0 ? '+' : '−'}$${Math.abs(tt.pnl).toFixed(2)} (${pr(tt.r)})` : '';
       const text = `${String(tt.coin).replace('xyz:', '')} ${side}: ${notes.join(', ')}${res} — closed by the server while the app was shut`;
       await fbFetch('/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: { '.sv': 'timestamp' }, by: 'Brain', text, trade: id }) }).catch(() => {});
       log('Manual trade', id, text);
@@ -1865,6 +2031,7 @@ async function runOnce() {
     } catch (e) { log('load failed', m.coin, e.message); m.ready = !!(m.cached && m.syncT && m.bars['1m']); if (!m.ready) m.ready = false; left++; }
   }
   log(`Candles: ${fast} caught up, ${full} loaded fresh, ${left} left for the next run`);
+  await catchUpTrades(T0 + LIMIT);
   scanAll();
   try { await processCommands(); } catch (e) { log('commands error', e.message); }
   try { await checkManualTrades(); } catch (e) { log('manual trades error', e.message); }
@@ -1873,6 +2040,7 @@ async function runOnce() {
   const asked = ST.learnRequested; if (asked) delete ST.learnRequested;
   if (weekly || first || asked) { try { await learnNow(weekly ? 'weekly' : first ? 'first' : 'manual'); } catch (e) { log('learn error', e.message); } }
   if (ST.reviewRequested) { delete ST.reviewRequested; try { await aiReview(); } catch (e) { log('coach error', e.message); } }
+  try { await arenaUpdate(); } catch (e) { log('battle error', e.message); }
   try { await dailySummary(); } catch (e) { log('daily summary error', e.message); }
   if (ist.getUTCDay() === 0 && ist.getUTCHours() >= 9 && now() - (learn.lastWeekly || 0) > 6 * DAY) {
     learn.lastWeekly = now(); saveLearn(); const r = weeklyReview(); if (r) await tgSend('📋 Weekly review\n\n' + r.text).catch(() => {});
