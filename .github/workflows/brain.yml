@@ -19,7 +19,16 @@ jobs:
         with:
           node-version: 22
       - name: Get saved data
-        run: git clone --depth 1 --branch data "https://github.com/${{ github.repository }}.git" data || mkdir data
+        # Retry if GitHub hiccups. If the data branch exists but won't download, stop: never carry on with an empty folder.
+        run: |
+          U="https://github.com/${{ github.repository }}.git"
+          for i in 1 2 3 4; do rm -rf data; git clone -q --depth 1 --branch data "$U" data && exit 0; sleep $((i*10)); done
+          rm -rf data
+          if H=$(git ls-remote --heads "$U" data) && [ -z "$H" ]; then echo "First run: no saved data yet"; mkdir data; exit 0; fi
+          echo "Saved data did not download - stopping so nothing is overwritten"; exit 1
+      - name: Count trades before
+        id: before
+        run: echo "n=$(cat data/trades-*.jsonl 2>/dev/null | wc -l)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: cache
@@ -40,6 +49,10 @@ jobs:
       - name: Save data
         run: |
           cd data
+          N=$(cat trades-*.jsonl 2>/dev/null | wc -l)
+          if [ "$N" -lt "${{ steps.before.outputs.n }}" ]; then echo "Refusing to save: $N trades now, ${{ steps.before.outputs.n }} before"; exit 1; fi
+          D=$(date -u +%F); TODAY=$(date -u +%a); BACKUP=no
+          if [ "$(cat .last-backup 2>/dev/null)" != "$D" ]; then echo "$D" > .last-backup; BACKUP=yes; fi
           rm -rf .git
           git init -q -b data
           git config user.name "perps-brain"
@@ -47,6 +60,8 @@ jobs:
           git add -A
           git commit -q -m "run ${{ github.run_id }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+          # one full copy per weekday (backup-Mon ... backup-Sun), so there is always a week to go back to
+          if [ "$BACKUP" = yes ]; then git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "data:backup-$TODAY" || echo "backup skipped"; fi
       - name: Start the next run
         if: always()
         env:
