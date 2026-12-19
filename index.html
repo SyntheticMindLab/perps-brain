@@ -413,7 +413,7 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
           <h4><span>Stop loss / Take profit</span><button class="linkbtn" id="tkRefresh">↻ re-calc from live</button></h4>
           <div class="grid2">
             <div class="field"><label>STOP LOSS <span class="muted" id="tkStopSrc"></span></label><input type="number" step="any" id="tkStop" inputmode="decimal"></div>
-            <div class="field"><label>TAKE PROFIT</label><select id="tkTpMode"><option value="plan">50% at 1.5R, rest 3R</option><option value="single">One target price</option><option value="trail">Trailing stop (no fixed target)</option><option value="none">No TP (manual)</option></select></div>
+            <div class="field"><label>TAKE PROFIT</label><select id="tkTpMode"><option value="plan">50% at 1.5× risk, rest 3× risk</option><option value="single">One target price</option><option value="trail">Trailing stop (no fixed target)</option><option value="none">No TP (manual)</option></select></div>
           </div>
           <div class="field" id="tkTpWrap" hidden style="margin-top:6px"><label>TARGET PRICE</label><input type="number" step="any" id="tkTp" inputmode="decimal"></div>
           <label class="switch" id="tkTrailAfterWrap" style="margin-top:6px"><span>Trail the rest after TP1 <span class="muted">(instead of a fixed TP2)</span></span><input type="checkbox" id="tkTrailAfter"></label>
@@ -748,11 +748,11 @@ const Engine = (() => {
     const riskAtr = risk / A;
     const stopOk = riskAtr >= 0.4 && riskAtr <= 3;
     checks.push({ ok: stopOk, t: `Stop ${riskAtr.toFixed(1)}× ATR ${stopOk ? '(sane)' : riskAtr < 0.4 ? '(too tight — noise will hit it)' : '(too wide)'}` });
-    // Room to TP1 (1.5R) before the nearest opposite swing of last 50 bars
+    // Room to TP1 (1.5× risk) before the nearest opposite swing of last 50 bars
     const opp = L ? highest(bars, i - 50, i - 1) : lowest(bars, i - 50, i - 1);
     const room = L ? opp - entry : entry - opp;
     const roomOk = room >= 1.5 * risk || room <= 0; // <=0 means price already beyond the range (open air)
-    checks.push({ ok: roomOk, t: roomOk ? 'Room to TP1 (1.5R) before recent swing' : `Recent swing ${(room / risk).toFixed(1)}R away — TP1 may stall` });
+    checks.push({ ok: roomOk, t: roomOk ? 'Room to TP1 (1.5× risk) before recent swing' : `Recent swing ${(room / risk).toFixed(1)}R away — TP1 may stall` });
     if (ctx.funding != null) {
       const f = ctx.funding; // hourly
       const crowded = L ? f >= 0.00005 : f <= -0.00005;
@@ -771,13 +771,13 @@ const Engine = (() => {
     const b = bars[i], prev = bars[i - 1], L = trade.dir === 1;
     const R = Math.abs(trade.entry - trade.initStop) || 1e-12;
     const openR = ((live - trade.entry) * trade.dir) / R;
-    const rTxt = `${openR >= 0 ? '+' : ''}${openR.toFixed(2)}R open`;
+    const rTxt = `${openR >= 0 ? '+' : '−'}${Math.abs(openR * 100).toFixed(0)}% of risk open`;
     if (live != null && (L ? live <= trade.stop : live >= trade.stop))
       return { action: 'LEAVE', reason: `Stop level hit — exit now (${rTxt})`, level: 3 };
     if (!trade.tp2Done && live != null && (L ? live >= trade.tp2 : live <= trade.tp2))
-      return { action: 'TRIM', reason: `TP2 (3R) reached — close the rest`, level: 2 };
+      return { action: 'TRIM', reason: `TP2 (3× risk) reached — close the rest`, level: 2 };
     if (!trade.tp1Done && live != null && (L ? live >= trade.tp1 : live <= trade.tp1))
-      return { action: 'TRIM', reason: `TP1 (1.5R) reached — close 50%, move stop to entry`, level: 2 };
+      return { action: 'TRIM', reason: `TP1 (1.5× risk) reached — close 50%, move stop to entry`, level: 2 };
     if (i < 1 || S.ema20[i] == null) return { action: 'STAY', reason: rTxt, level: 0 };
     const e20 = S.ema20[i], e50 = S.ema50[i];
     if (e50 != null && (L ? b.close < e50 : b.close > e50))
@@ -870,7 +870,7 @@ const Engine = (() => {
   }
 
   // ---- What happened after a past signal (closed candles after the signal only)
-  // Plan: half off at TP1 (1.5R) then stop to entry; rest at TP2 (3R). Same-candle stop+target = counted as stop (conservative). Before fees.
+  // Plan: half off at TP1 (1.5× risk) then stop to entry; rest at TP2 (3× risk). Same-candle stop+target = counted as stop (conservative). Before fees.
   function outcome(bars, i, dir, entry, stop, lastClosed) {
     const R = Math.abs(entry - stop); if (!(R > 0)) return null;
     const tp1 = entry + dir * 1.5 * R, tp2 = entry + dir * 3 * R;
@@ -904,7 +904,7 @@ const K = window.klinecharts;
 const API = 'https://api.hyperliquid.xyz/info';
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => noR(String(s ?? '')).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const TF = {
   '1s':  { ms: 1e3,    period: { type: 'second', span: 1 },  htf: '1m' },       // live only: built from trades (no exchange gives 1s history)
@@ -995,7 +995,8 @@ function pricePrec(px, szDec) {
 function prec() { const m = st.meta[ui.coin]; return pricePrec(st.last || st.mark || 1, m ? m.szDecimals : 2); }
 const fp = (v) => (v == null || !isFinite(v)) ? '--' : Number(v).toFixed(prec());
 const fu = (v, d = 2) => (v == null || !isFinite(v)) ? '--' : (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
-const fr = (r) => (r == null || !isFinite(r)) ? '--' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R';
+const fr = (r) => (r == null || !isFinite(r)) ? '--' : (r >= 0 ? '+' : '−') + Math.abs(r * 100).toFixed(0) + '% of risk';   // R multiples are shown as % of the amount risked
+function noR(s) { return String(s).replace(/([+−-]?)(\d+(?:\.\d+)?)R\b/g, (m, sg, n) => (sg === '-' ? '−' : sg) + Math.round(n * 100) + '% of risk'); }
 const pct = (v, d = 2) => (v >= 0 ? '+' : '') + v.toFixed(d) + '%';
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const maxLev = () => maxLevOf(ui.coin);
@@ -1647,15 +1648,15 @@ function renderSignals() {
     return `<div class="row"><span>${label} · ${done.length} finished</span><b><span class="${avg >= 0 ? 'up' : 'down'}">${fr(avg)}</span> avg · ${Math.round(wins / done.length * 100)}% reached TP1</b></div>`;
   };
   const strong = all.filter(x => GRADE_RANK[x.grade] >= GRADE_RANK[settings.minGrade]);
-  const badge = (o) => !o ? '' : o.status === 'TP2' ? '<b class="up">✅ TP2 +2.25R</b>'
-    : o.status === 'TP1' ? '<b class="up">✅ TP1, rest at entry +0.75R</b>'
-    : o.status === 'STOP' ? '<b class="down">❌ Stopped −1R</b>'
+  const badge = (o) => !o ? '' : o.status === 'TP2' ? '<b class="up">✅ TP2 hit (+225% of risk)</b>'
+    : o.status === 'TP1' ? '<b class="up">✅ TP1 hit, rest at entry (+75% of risk)</b>'
+    : o.status === 'STOP' ? '<b class="down">❌ Stopped (−100% of risk)</b>'
     : o.status === 'TP1_OPEN' ? '<b class="amber">✅ TP1 hit, rest running</b>' : '<b class="muted">⏳ Still running</b>';
   const rows = all.slice(-15).reverse().map(s => `<div class="sig-item" data-ts="${s.ts}" style="flex-direction:column;align-items:stretch;gap:2px">
       <div style="display:flex;justify-content:space-between;gap:6px"><span><b class="${s.dir === 1 ? 'up' : 'down'}">${s.dir === 1 ? '▲ LONG' : '▼ SHORT'}</b> ${esc(s.name)} · <b>${s.grade}</b></span>${badge(s.o)}</div>
       <div class="muted" style="display:flex;justify-content:space-between"><span>${new Date(s.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><span>entry ${fp(s.entry)} · stop ${fp(s.stop)}${s.o ? ' · ' + s.o.bars + ' bars' : ''}</span></div></div>`).join('');
   el.innerHTML = `<div style="margin-bottom:6px">${summary(strong, 'Grade ' + (settings.minGrade === 'A' ? 'A' : settings.minGrade === 'B' ? 'A+B' : 'all'))}${summary(all, 'All grades')}</div>
-    <div class="small" style="margin-bottom:4px">Rule: 50% off at TP1 (1.5R), stop to entry, rest at TP2 (3R). Before fees. If stop and target are both touched in one candle it counts as a stop.</div>${rows}`;
+    <div class="small" style="margin-bottom:4px">Rule: 50% off at TP1 (1.5× risk), stop to entry, rest at TP2 (3× risk). Before fees. If stop and target are both touched in one candle it counts as a stop.</div>${rows}`;
   el.querySelectorAll('.sig-item').forEach(n => n.onclick = () => { UI.nav('chart'); chart.scrollToTimestamp(+n.dataset.ts, 300); });
 }
 
@@ -2385,7 +2386,7 @@ function tkProblemsRaw(c) {
   if (!tk.sig) { if (!s) warn.push('No rule-based setup on the last closed candle — this is your own call.'); else if (s.dir !== tk.dir) warn.push(`Radar's setup is ${s.dir === 1 ? 'LONG' : 'SHORT'} — you're trading the opposite.`); }
   if (g.warnHtf) { const h = htfAt(st.bars[st.ci] ? st.bars[st.ci].timestamp : 0); if (h === (tk.dir === 1 ? 'BEAR' : 'BULL')) warn.push(`${TF_LABEL[st.htfTf] || 'Higher-TF'} trend is ${h} — this is counter-trend.`); }
   if (st.funding != null && Math.abs(st.funding) >= 0.00005 && Math.sign(st.funding) === tk.dir) warn.push('Funding: your side is crowded (squeeze risk, you pay funding).');
-  if (tk.sig && tk.sig.combo && tk.sig.combo.status === 'OFF') warn.push(`Bot data: this setup is OFF (${tk.sig.combo.mean}R avg over ${tk.sig.combo.n}).`);
+  if (tk.sig && tk.sig.combo && tk.sig.combo.status === 'OFF') warn.push(`Bot data: this setup is OFF (${Math.round(tk.sig.combo.mean * 100)}% of risk avg over ${tk.sig.combo.n}).`);
   if (KIND(ui.coin) === 'tradfi') { const d = new Date(), wd = d.getUTCDay(), h = d.getUTCHours(); if (wd === 0 || wd === 6 || h < 13 || h >= 21) warn.push('Stock market is closed — price follows an oracle and can gap at the open.'); }
   return { bad, warn };
 }
@@ -2648,7 +2649,7 @@ function histCard(t) {
 function grp(list, key) { const m = {}; list.forEach(t => { const k = key(t); (m[k] = m[k] || []).push(t); }); return Object.entries(m).map(([k, l]) => ({ k, n: l.length, win: l.filter(t => t.pnl > 0).length / l.length, avgR: l.reduce((a, t) => a + t.r, 0) / l.length, pnl: l.reduce((a, t) => a + t.pnl, 0) })).sort((a, b) => b.avgR - a.avgR); }
 function tblHtml(rows, title, note) {
   if (!rows.length) return '';
-  return `<div class="card"><h4>${title}</h4><table class="tbl"><tr><th></th><th>N</th><th>Win</th><th>Avg R</th><th>P&amp;L</th></tr>${rows.map(x => `<tr><td>${esc(x.k)}</td><td>${x.n}</td><td>${Math.round(x.win * 100)}%</td><td class="${cls(x.avgR)}">${fr(x.avgR)}</td><td class="${cls(x.pnl)}">${money(x.pnl, null)}</td></tr>`).join('')}</table>${note ? `<div class="small" style="margin-top:6px">${note}</div>` : ''}</div>`;
+  return `<div class="card"><h4>${title}</h4><table class="tbl"><tr><th></th><th>N</th><th>Win</th><th>Avg % of risk</th><th>P&amp;L</th></tr>${rows.map(x => `<tr><td>${esc(x.k)}</td><td>${x.n}</td><td>${Math.round(x.win * 100)}%</td><td class="${cls(x.avgR)}">${fr(x.avgR)}</td><td class="${cls(x.pnl)}">${money(x.pnl, null)}</td></tr>`).join('')}</table>${note ? `<div class="small" style="margin-top:6px">${note}</div>` : ''}</div>`;
 }
 // ---------- P&L by period: your own calls vs copied bot signals vs the bot's automatic (paper) trading ----------
 let pnlPer = 'today', pnlGrain = 'day';
@@ -2663,7 +2664,7 @@ const srcGroup = (t) => t.src === 'bot' ? 'bot' : t.src === 'tool' ? 'radar' : '
 const GROUP_NAME = { own: 'Your own calls', radar: 'Radar setups (app rules)', bot: 'Copied bot signals', auto: 'Bot on its own (paper, automatic)' };
 function aggT(list) { const n = list.length, w = list.filter(t => t.pnl > 0).length, pnl = list.reduce((a, t) => a + (t.pnl || 0), 0), r = list.reduce((a, t) => a + (isFinite(t.r) ? t.r : 0), 0); return { n, w, pnl, r }; }
 function pnlRow(name, a, note) {
-  return `<div class="pnl-row"><div><b>${name}</b><div class="small">${a.n ? `${a.n} trades · ${Math.round(a.w / a.n * 100)}% won · ${(a.r / a.n >= 0 ? '+' : '−') + Math.abs(a.r / a.n).toFixed(2)}R avg` : 'no closed trades'}${note ? ' · ' + note : ''}</div></div><b class="num big ${cls(a.pnl)}">${a.n ? money(a.pnl) : '—'}</b></div>`;
+  return `<div class="pnl-row"><div><b>${name}</b><div class="small">${a.n ? `${a.n} trades · ${Math.round(a.w / a.n * 100)}% won · ${(a.r / a.n >= 0 ? '+' : '−') + Math.round(Math.abs(a.r / a.n) * 100)}% of risk avg` : 'no closed trades'}${note ? ' · ' + note : ''}</div></div><b class="num big ${cls(a.pnl)}">${a.n ? money(a.pnl) : '—'}</b></div>`;
 }
 function pnlHtml() {
   const K = periodKeys(), all = closedList().filter(t => !t.legacy), list = all.filter(t => inPeriod(t.closeDay, pnlPer, K));
@@ -2777,7 +2778,7 @@ async function renderSignals() {
         <div class="hd"><span class="tag ${L ? 'l' : 's'}">${L ? 'LONG' : 'SHORT'}</span><b>${esc(dispCoin(s.coin))}</b>${chgTag(s.coin)}${venueTag(s)}<span class="small">${esc(TF_LABEL[s.tf])} · ${esc(s.setup)} · ${esc(s.grade)}</span>${s.fam === 'research' ? '<span class="tag fam-r">RESEARCH</span>' : ''}<span class="spacer"></span><span class="tag n">score ${s.score}</span></div>
         <div class="edge-badge ${s.combo && s.combo.status === 'ON' ? 'ok' : s.combo && s.combo.n >= 30 && s.combo.mean < 0 ? 'bad' : 'mid'}">${s.combo && s.combo.status === 'ON' ? '✅ Proven edge after fees' : s.combo && s.combo.n >= 30 && s.combo.mean < 0 ? '⚠️ Losing record — think twice' : 'Not proven yet'} · ${s.combo ? `${s.combo.n} trades · ${s.combo.win != null ? Math.round(s.combo.win * 100) + '% won · ' : ''}${s.combo.mean >= 0 ? '+' : ''}${(+s.combo.mean).toFixed(2)}R avg` : ''}</div>
         <div class="g3"><div><span>Entry</span><b class="num">${fpc(s.entry || s.ref, s.coin)}</b></div><div><span>Stop</span><b class="num down">${fpc(s.stop, s.coin)}</b></div><div><span>TP1 · TP2</span><b class="num up">${s.tp1 ? fpc(s.tp1, s.coin) + ' · ' + fpc(s.tp2, s.coin) : '--'}</b></div></div>${s.status === 'pending' ? '<div class="small amber">Just fired — entry fills at the next candle open.</div>' : ''}
-        <div class="verd">${esc(s.style)} · confidence <b>${esc(s.tier)}</b> · setup record <b class="st-${s.combo.status}">${s.combo.status}</b> (${s.combo.n} trades, ${s.combo.mean >= 0 ? '+' : ''}${s.combo.mean}R avg)<br>${(s.why || []).map(esc).join(' · ')}</div>
+        <div class="verd">${esc(s.style)} · confidence <b>${esc(s.tier)}</b> · setup record <b class="st-${s.combo.status}">${s.combo.status}</b> (${s.combo.n} trades, ${s.combo.mean >= 0 ? '+' : ''}${Math.round(s.combo.mean * 100)}% of risk avg)<br>${(s.why || []).map(esc).join(' · ')}</div>
         ${s.ai ? `<div class="ai ai-${esc(s.ai.v)}"><span class="ai-v">AI · ${esc(s.ai.v.toUpperCase())} <span class="num">${s.ai.c}%</span></span> ${esc(s.ai.why)}${s.ai.risks && s.ai.risks.length ? `<div class="small">Risks: ${s.ai.risks.map(esc).join(' · ')}</div>` : ''}</div>` : ''}
         <div class="small">${ago(s.t)} ago${s.movedR != null ? ` · price moved ${s.movedR >= 0 ? '+' : ''}${s.movedR.toFixed(2)}× risk since` : ''}${b.pos ? ` · ${s.fam === 'research' ? 'Research account' : 'bot'} took it: $${b.risk} risk at ${b.lev}×` : b.skip ? ` · ${s.fam === 'research' ? 'Research account' : 'bot'} skipped: ${esc(b.skip)}` : ''}${s.result ? ` · result ${s.result.std >= 0 ? '+' : ''}${s.result.std}R` : s.status === 'void' ? ' · void' : ''}</div>
         <div class="acts2"><button onclick="UI.copySig('${s.id}')" ${inPump ? '' : 'disabled'}>Copy to ticket</button><button onclick="UI.pumpSig('${s.id}')">${isBN(s.coin) ? 'Binance' : 'Pump.fun'} ↗</button></div></div>`;
@@ -2799,10 +2800,10 @@ let lbTab = 'acc', lbStyle = 'All', lbOpen = null;
 function scoreCard(d) {
   const b = (d.accounts || []).find(a => a.id === 'brain'); if (!b) return '';
   const pf = (x) => x == null ? '--' : x, v = b.byVenue || {};
-  const vrow = (k, n) => { const x = v[k] || {}; return `<div class="row"><span>${n}</span><span class="num">${x.n || 0} trades · ${x.win != null ? Math.round(x.win * 100) + '% won' : '--'} · <b class="${cls(x.avgR)}">${x.avgR != null ? (x.avgR >= 0 ? '+' : '') + x.avgR + 'R' : '--'}</b> · PF ${pf(x.pf)}</span></div>`; };
+  const vrow = (k, n) => { const x = v[k] || {}; return `<div class="row"><span>${n}</span><span class="num">${x.n || 0} trades · ${x.win != null ? Math.round(x.win * 100) + '% won' : '--'} · <b class="${cls(x.avgR)}">${x.avgR != null ? (x.avgR >= 0 ? '+' : '') + Math.round(x.avgR * 100) + '% of risk' : '--'}</b> · PF ${pf(x.pf)}</span></div>`; };
   const vs = d.venues || {}, paused = b.pausedUntil && b.pausedUntil > Date.now();
   return `<div class="card score"><h4><span>Scorecard (Brain)</span><span class="badge ${b.gate && b.gate.pass ? 'ok' : 'no'}">${b.gate && b.gate.pass ? 'READY FOR REAL MONEY? maybe' : 'NOT READY'}</span></h4>
-    <div class="row"><span>Expectancy per trade</span><b class="${cls(b.expectancyR)}">${b.expectancyR != null ? (b.expectancyR >= 0 ? '+' : '') + b.expectancyR + 'R' : '--'}</b></div>
+    <div class="row"><span>Expectancy per trade</span><b class="${cls(b.expectancyR)}">${b.expectancyR != null ? (b.expectancyR >= 0 ? '+' : '') + Math.round(b.expectancyR * 100) + '% of risk' : '--'}</b></div>
     <div class="row"><span>Profit factor (last 300)</span><b>${pf(b.profitFactor)}</b></div>
     <div class="row"><span>Worst drop</span><b class="down">−${b.maxDD}%</b></div>
     ${vrow('pump', 'Pump.fun')}${vrow('binance', 'Binance')}
@@ -2815,7 +2816,7 @@ function scoreCard(d) {
 // Current vs Research: which strategy family actually makes money after fees, judged against random entries
 function proofCard(d, lab) {
   const F = (lab && lab.families) || {}, acc = (id) => (d.accounts || []).find(a => a.id === id);
-  const sgn = (v) => v == null ? '--' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + 'R';
+  const sgn = (v) => v == null ? '--' : (v >= 0 ? '+' : '−') + (Math.abs(v) * 100).toFixed(0) + '% of risk';
   const row = (k, name) => { const x = F[k]; if (!x) return `<tr><td>${name}</td><td colspan="4" class="muted">no finished trades yet</td></tr>`;
     return `<tr><td>${name}</td><td>${x.n.toLocaleString()}</td><td>${x.win != null ? Math.round(x.win * 100) + '%' : '--'}</td><td class="${cls(x.avg)}">${sgn(x.avg)}</td><td class="small">${sgn(x.lo)} to ${sgn(x.hi)}</td></tr>`; };
   const vr = (k) => F[k] ? F[k].verdict : 'no data yet';
@@ -2826,7 +2827,7 @@ function proofCard(d, lab) {
     <div class="row"><span>Old</span><b>${esc(vr('core'))}</b></div><div class="small">${esc(style('core'))}</div>
     <div class="row"><span>Research</span><b>${esc(vr('research'))}</b></div><div class="small">${esc(style('research'))}</div>
     <div class="hr"></div>${ac('brain', 'Brain account (old)')}${ac('research', 'Research account')}
-    <div class="small" style="margin-top:6px">How to read it: a family only counts as <b>proven profitable</b> when it has 100+ finished trades, its whole 95% range is above 0R, and it beats random entries. Every paper trade pays real fees. Money in: wait for “PROFITABLE (proven)”, then trade small for 3 months first.</div></div>`;
+    <div class="small" style="margin-top:6px">How to read it: a family only counts as <b>proven profitable</b> when it has 100+ finished trades, its whole 95% range is above 0%, and it beats random entries. Every paper trade pays real fees. Money in: wait for “PROFITABLE (proven)”, then trade small for 3 months first.</div></div>`;
 }
 async function renderLab() {
   document.querySelectorAll('#lbTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === lbTab));
@@ -2838,11 +2839,12 @@ async function renderLab() {
       body.innerHTML = proofCard(d, lab) + scoreCard(d) + `<div class="small">Server ${esc(d.feed)} · ${d.ready}/${d.markets} markets (${d.tradfi} stocks & more) · ${d.research.toLocaleString()} research trades · ${d.openResearch} open</div>` + d.accounts.map(a => `<div class="pos">
         <div class="hd"><b>${esc(a.name)}</b><span class="small">${esc(a.desc)}</span><span class="spacer"></span><b class="num ${cls(a.retPct)}">$${a.equity.toFixed(2)} · ${a.retPct >= 0 ? '+' : ''}${a.retPct}%</b></div>
         ${sparkSvg(a.curve, a.start)}
-        <div class="g3"><div><span>Trades</span><b>${a.trades}</b></div><div><span>Win rate</span><b>${a.winRate != null ? Math.round(a.winRate * 100) + '%' : '--'}</b></div><div><span>Avg</span><b class="${cls(a.avgR)}">${a.avgR != null ? fr(a.avgR) : '--'}</b></div>
+        <div class="g3"><div><span>Trades</span><b>${a.trades}</b></div><div><span>Win rate</span><b>${a.winRate != null ? Math.round(a.winRate * 100) + '%' : '--'}</b></div><div><span>Avg per trade</span><b class="${cls(a.avgR)}">${a.modes ? (((a.modes.own.pnl + a.modes.research.pnl) / Math.max(1, a.modes.own.n + a.modes.research.n)) >= 0 ? '+' : '−') + '$' + Math.abs((a.modes.own.pnl + a.modes.research.pnl) / Math.max(1, a.modes.own.n + a.modes.research.n)).toFixed(2) + ' · ' : ''}${a.avgR != null ? fr(a.avgR) : '--'}</b></div>
           <div><span>Worst drop</span><b class="down">−${a.maxDD}%</b></div><div><span>Fees paid</span><b>$${a.fees.toFixed(2)}</b></div><div><span>Open now</span><b>${a.open}</b></div></div>
         ${a.skips && Object.keys(a.skips).length ? `<div class="small">Skipped most for: ${Object.entries(a.skips).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => esc(k) + ' (' + v + ')').join(' · ')}</div>` : ''}
-        ${a.modes ? `<div class="small" style="margin-top:6px"><b>Own signals vs research calls</b></div><div class="g3"><div><span>Own signals</span><b class="${cls(a.modes.own.pnl)}">${a.modes.own.pnl >= 0 ? '+' : '−'}$${Math.abs(a.modes.own.pnl).toFixed(2)}</b><span>${a.modes.own.n} trades · ${a.modes.own.win != null ? Math.round(a.modes.own.win * 100) + '% won · ' + fr(a.modes.own.avgR) : '--'}</span></div><div><span>Research calls</span><b class="${cls(a.modes.research.pnl)}">${a.modes.research.pnl >= 0 ? '+' : '−'}$${Math.abs(a.modes.research.pnl).toFixed(2)}</b><span>${a.modes.research.n} trades · ${a.modes.research.win != null ? Math.round(a.modes.research.win * 100) + '% won · ' + fr(a.modes.research.avgR) : '--'}</span></div></div>${a.modes.own.n >= 10 && a.modes.research.n >= 10 ? `<div class="small">By average R, <b>${a.modes.research.avgR > a.modes.own.avgR ? 'research calls' : 'own signals'}</b> lead so far (${fr(a.modes.research.avgR)} vs ${fr(a.modes.own.avgR)}).${Math.min(a.modes.own.n, a.modes.research.n) < 50 ? ' Too few trades to trust — wait for 50+ each.' : ''}</div>` : ''}${a.modeLog && a.modeLog.length ? `<div class="small">Switches: ${a.modeLog.map(x => (x.mode === 'only' || x.on ? 'research only ' : x.mode === 'both' ? 'both ' : 'own signals ') + new Date(x.t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })).join(' · ')}</div>` : ''}` : ''}
-        ${a.id !== 'research' ? `<div class="small" style="margin-top:8px">Which calls should this account trade?</div><div style="display:flex;gap:6px;margin-top:4px">${[['own', 'Own signals'], ['only', 'Research only'], ['both', 'Both']].map(([k, t]) => `<button class="btn" style="flex:1;padding:8px 4px;${(a.researchMode || (a.researchOn ? 'only' : 'own')) === k ? 'background:var(--blue,#5b9cf6);color:#08111f;font-weight:700' : ''}" onclick="UI.researchCopy('${a.id}','${k}')">${t}</button>`).join('')}</div>` : ''}</div>`).join('');
+        ${a.modes ? `<div class="small" style="margin-top:6px"><b>Own signals vs research calls</b></div><div class="g3"><div><span>Own signals</span><b class="${cls(a.modes.own.pnl)}">${a.modes.own.pnl >= 0 ? '+' : '−'}$${Math.abs(a.modes.own.pnl).toFixed(2)}</b><span>${a.modes.own.n} trades · ${a.modes.own.win != null ? Math.round(a.modes.own.win * 100) + '% won · ' + (a.modes.own.pnl / a.modes.own.n >= 0 ? '+' : '−') + '$' + Math.abs(a.modes.own.pnl / a.modes.own.n).toFixed(2) + ' per trade (' + fr(a.modes.own.avgR) + ')' : '--'}</span></div><div><span>Research calls</span><b class="${cls(a.modes.research.pnl)}">${a.modes.research.pnl >= 0 ? '+' : '−'}$${Math.abs(a.modes.research.pnl).toFixed(2)}</b><span>${a.modes.research.n} trades · ${a.modes.research.win != null ? Math.round(a.modes.research.win * 100) + '% won · ' + (a.modes.research.pnl / a.modes.research.n >= 0 ? '+' : '−') + '$' + Math.abs(a.modes.research.pnl / a.modes.research.n).toFixed(2) + ' per trade (' + fr(a.modes.research.avgR) + ')' : '--'}</span></div></div>${a.modes.own.n >= 10 && a.modes.research.n >= 10 ? `<div class="small">By average result per trade, <b>${a.modes.research.avgR > a.modes.own.avgR ? 'research calls' : 'own signals'}</b> lead so far (${fr(a.modes.research.avgR)} vs ${fr(a.modes.own.avgR)}).${Math.min(a.modes.own.n, a.modes.research.n) < 50 ? ' Too few trades to trust — wait for 50+ each.' : ''}</div>` : ''}${a.modeLog && a.modeLog.length ? `<div class="small">Switches: ${a.modeLog.map(x => (x.mode === 'only' || x.on ? 'research only ' : x.mode === 'both' ? 'both ' : 'own signals ') + new Date(x.t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })).join(' · ')}</div>` : ''}` : ''}
+        ${a.id !== 'research' ? `<div class="small" style="margin-top:8px">Which calls should this account trade?</div><div style="display:flex;gap:6px;margin-top:4px">${[['own', 'Own signals'], ['only', 'Research only'], ['both', 'Both']].map(([k, t]) => `<button class="btn" style="flex:1;padding:8px 4px;${(a.researchMode || (a.researchOn ? 'only' : 'own')) === k ? 'background:var(--blue,#5b9cf6);color:#08111f;font-weight:700' : ''}" onclick="UI.researchCopy('${a.id}','${k}')">${t}</button>`).join('')}</div>` : ''}
+        <button class="btn" style="width:100%;margin-top:8px" onclick="UI.tv('${a.id}')">View trades</button><div id="tv-${a.id}"></div></div>`).join('');
     } else if (lbTab === 'edge') {
       const d = await srv('/api/lab');
       const styles = ['All', 'Scalp', 'Day', 'Swing'];
@@ -2850,7 +2852,7 @@ async function renderLab() {
       const fee = (s) => d.feeR && d.feeR[s] ? (d.feeR[s].sum / d.feeR[s].n).toFixed(2) : '--';
       body.innerHTML = `<div class="chips">${styles.map(s => `<button class="${s === lbStyle ? 'on' : ''}" onclick="UI.lbStyle('${s}')">${s}</button>`).join('')}</div>
         <div class="small">Every signal on every market, paper-traded after fees. Fees cost per trade: scalp ${fee('Scalp')}× · day ${fee('Day')}× · swing ${fee('Swing')}× your risk.</div>
-        <div class="card"><h4><span>Setup × timeframe × market</span><span class="small">tap a row for exit tests</span></h4><table class="tbl"><tr><th>Combo</th><th>N</th><th>Win</th><th>Avg R</th><th>Status</th></tr>
+        <div class="card"><h4><span>Setup × timeframe × market</span><span class="small">tap a row for exit tests</span></h4><table class="tbl"><tr><th>Combo</th><th>N</th><th>Win</th><th>Avg % of risk</th><th>Status</th></tr>
         ${rows.slice(0, 60).map(c => `<tr onclick="UI.lbOpen('${esc(c.key)}')" style="cursor:pointer"><td>${esc(c.setup)} ${esc(TF_LABEL[c.tf])} ${c.kind === 'tradfi' ? '<span class="muted">stk</span>' : ''}</td><td>${c.n}</td><td>${Math.round(c.win * 100)}%</td><td class="${cls(c.avg)}">${fr(c.avg)}</td><td class="st-${c.status}"><b>${c.status}</b></td></tr>${lbOpen === c.key ? `<tr><td colspan="5"><div class="small" style="padding:4px 0">Exit: <b>${esc(d.rules[c.exit])}</b>${c.learnedExit ? ' (learned)' : ' (default)'}</div><table class="tbl">${Object.entries(c.variants).sort((a, b) => b[1].avg - a[1].avg).map(([k, v]) => `<tr><td>${esc(d.rules[k])}</td><td>${Math.round(v.win * 100)}%</td><td class="${cls(v.avg)}">${fr(v.avg)}</td></tr>`).join('')}</table></td></tr>` : ''}`).join('')}</table>
         <div class="small" style="margin-top:6px">ON = profitable overall and over its last 50 · THIN = mixed · OFF = losing (Brain skips it) · WAIT = under 30 trades.</div></div>
         ${tblHtml(d.bySetup.map(x => ({ k: x.key, n: x.n, win: x.win, avgR: x.avg, pnl: NaN })).slice(0, 12), 'By setup (all timeframes)').replace(/<td class="">--<\/td>/g, '<td>—</td>')}
@@ -2861,12 +2863,12 @@ async function renderLab() {
       body.innerHTML = `<div class="card"><h4><span>Weekly learning</span><span class="small">${d.lastRun ? 'last run ' + ago(d.lastRun) + ' ago' : 'not run yet'}</span></h4>
           <div class="small">${d.research.toLocaleString()} research trades. Needs ${d.minRecords} before changing anything. Every change is tested on trades it didn't learn from; new weights must beat the current Brain in a Challenger account over 100+ trades before taking over.</div>
           <button class="btn ghost" style="margin-top:8px" onclick="UI.learnNow()">Run learning now</button></div>
-        <div class="card"><h4>Avoid rules (mistake memory)</h4>${d.rules.length ? d.rules.map(r => `<label class="switch"><span>${esc(r.text)}<br><span class="small">${r.n} trades ${r.mean}R · confirmed on ${r.testN} newer ${r.testMean}R</span></span><input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="UI.toggleRule('${r.id}',this.checked)"></label>`).join('') : '<div class="small">None yet.</div>'}</div>
+        <div class="card"><h4>Avoid rules (mistake memory)</h4>${d.rules.length ? d.rules.map(r => `<label class="switch"><span>${esc(r.text)}<br><span class="small">${r.n} trades ${Math.round(r.mean * 100)}% of risk · confirmed on ${r.testN} newer ${Math.round(r.testMean * 100)}%</span></span><input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="UI.toggleRule('${r.id}',this.checked)"></label>`).join('') : '<div class="small">None yet.</div>'}</div>
         <div class="card"><h4>What changed and why</h4>${d.changes.slice(0, 40).map(c => `<div class="row" style="align-items:flex-start"><span style="min-width:72px">${new Date(c.t).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span><b style="font-weight:600;text-align:left;flex:1">${esc(c.method)} — ${esc(c.text)}</b></div>`).join('') || '<div class="small">Nothing yet.</div>'}</div>
         ${wbars(d.champ, 'What the Brain weighs most (+ helps, − hurts)')}${wbars(d.chal, 'Challenger is testing these weights')}`;
     } else {
       const d = await srv('/api/learning');
-      const A = d.aiSignals || {}, st2 = A.stats || {}, row = (k, label) => { const x = st2[k]; return `<div class="row"><span>${label}</span><span class="num">${x ? `${x.n} trades · ${x.win != null ? Math.round(x.win * 100) + '% won' : '--'} · <b class="${cls(x.avgR)}">${x.avgR >= 0 ? '+' : ''}${x.avgR}R</b>` : '<span class="muted">no finished trades yet</span>'}</span></div>`; };
+      const A = d.aiSignals || {}, st2 = A.stats || {}, row = (k, label) => { const x = st2[k]; return `<div class="row"><span>${label}</span><span class="num">${x ? `${x.n} trades · ${x.win != null ? Math.round(x.win * 100) + '% won' : '--'} · <b class="${cls(x.avgR)}">${x.avgR >= 0 ? '+' : ''}${Math.round(x.avgR * 100)}% of risk</b>` : '<span class="muted">no finished trades yet</span>'}</span></div>`; };
       const aiCard = `<div class="card"><h4><span>AI second opinion on every signal</span><span class="badge ${A.enabled ? 'ok' : 'no'}">${A.enabled ? 'ON' : 'OFF'}</span></h4>
         ${A.enabled ? `<div class="small">${esc(A.model || '')} · today ${A.today ? A.today.n : 0}/${A.dailyMax} reviewed${A.today && A.today.cost ? ` · $${A.today.cost.toFixed(2)}` : ''}${A.today && A.today.fail ? ` · ${A.today.fail} failed` : ''}. Advice only — it never changes the bot's trades.</div>${A.today && A.today.lastErr ? `<div class="bad-box" style="margin-top:6px">Last error: ${esc(A.today.lastErr)}. If it says credits or 402, add credit at openrouter.ai; if 401, the key is wrong.</div>` : ''}` : `<div class="small">Add <b>OPENROUTER_KEY</b> in GitHub → Settings → Secrets → Actions to turn this on.</div>`}
         <div class="hr"></div><div class="small" style="margin-bottom:4px">Does the AI add edge? Same signals, split by what the AI said (finished paper trades, after fees):</div>
@@ -3061,6 +3063,21 @@ Object.assign(UI, {
   lbStyle(s) { lbStyle = s; renderLab(); }, lbOpen(k) { lbOpen = lbOpen === k ? null : k; renderLab(); },
   async learnNow() { if (isStatic()) return brainCmd({ type: 'learnNow' }, 'Sent — the brain runs learning in its next cycle (≈5 min). You\'ll see it in Activity.'); try { await srv('/api/learn', { method: 'POST', body: '{}' }); toast('Learning started — refresh in a minute'); } catch (e) { toast('Server error: ' + e.message); } },
   async reviewNow() { if (isStatic()) return brainCmd({ type: 'reviewNow' }, 'Sent — the coach writes a note in the next cycle (≈5 min).'); try { await srv('/api/review', { method: 'POST', body: '{}' }); toast('Coach is writing — check back in a minute'); } catch (e) { toast('Server error: ' + e.message); } },
+  async tv(acct, f) {
+    const box = $('tv-' + acct); if (!box) return; st.tv = st.tv || {}; const S = st.tv[acct] = st.tv[acct] || { open: false, f: 'all' };
+    if (f) S.f = f; else S.open = !S.open;
+    if (!S.open) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="small">Loading…</div>';
+    try {
+      const [P, T] = await Promise.all([srv('/api/positions?acct=' + acct), srv('/api/trades?acct=' + acct + '&limit=50')]);
+      const isR = (x) => /\(ADX\)|Confirmed Breakout|Random Entry/.test(x.setup || ''), keep = (x) => S.f === 'all' || (S.f === 'research') === isR(x);
+      const usd = (v) => (v >= 0 ? '+$' : '−$') + Math.abs(v).toFixed(2), tag = (x) => isR(x) ? '<span class="tag">RESEARCH</span>' : '<span class="tag">OWN</span>';
+      const line = (x, o) => `<div style="padding:7px 0;border-top:1px solid rgba(255,255,255,.07)"><div><span class="tag ${x.dir === 1 ? 'l' : 's'}">${x.dir === 1 ? 'LONG' : 'SHORT'}</span> <b>${esc(dispCoin(x.coin))}</b> ${tag(x)} <b class="${cls(o.pnl)} num" style="float:right">${usd(o.pnl)}${o.r != null ? ' · ' + fr(o.r) : ''}</b></div><div class="small">${esc(x.setup)} · ${esc(x.tf)} · ${o.txt}</div></div>`;
+      const op = (P || []).filter(keep).map(x => line(x, { pnl: x.upnl || 0, r: null, txt: `entry ${fp(x.entry)} → ${fp(x.last)} · stop ${fp(x.tr && x.tr.stop)} · open ${ago(x.openT)}` })).join('');
+      const cl = (T || []).filter(keep).slice(0, 50).map(x => line(x, { pnl: x.pnl, r: x.r, txt: `${fp(x.entry)} → ${fp(x.exit)} · ${esc(x.reason)} · ${ago(x.closeT)} ago` })).join('');
+      box.innerHTML = `<div style="display:flex;gap:6px;margin:8px 0">${['all', 'own', 'research'].map(k => `<button class="btn" style="flex:1;padding:6px 2px;${S.f === k ? 'background:var(--blue,#5b9cf6);color:#08111f;font-weight:700' : ''}" onclick="UI.tv('${acct}','${k}')">${k === 'all' ? 'All' : k === 'own' ? 'Own' : 'Research'}</button>`).join('')}</div><div class="small"><b>Open now</b></div>${op || '<div class="small">None.</div>'}<div class="small" style="margin-top:8px"><b>Last closed</b> (up to 50)</div>${cl || '<div class="small">None yet.</div>'}`;
+    } catch (e) { box.innerHTML = '<div class="small">Could not load trades: ' + esc(e.message || e) + '</div>'; }
+  },
   async researchCopy(acct, mode) { return brainCmd({ type: 'researchCopy', acct, mode }, `${mode === 'only' ? 'Research calls only' : mode === 'both' ? 'Both: own signals + research calls' : 'Own signals only'} — applies in the next cycle (≈5 min).`); },
   async toggleRule(id, on) { if (isStatic()) return brainCmd({ type: 'toggleRule', id, on }, `Rule ${on ? 'ON' : 'OFF'} — the brain applies it in its next cycle (≈5 min).`); try { await srv('/api/rules/' + id, { method: 'POST', body: JSON.stringify({ enabled: on }) }); toast(on ? 'Rule on' : 'Rule overruled'); } catch (e) { toast('Server error: ' + e.message); } },
   openSettings() {

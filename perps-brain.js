@@ -1063,7 +1063,7 @@ function sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev) {
 function openPosition(a, s, m, entry, fillT) {
   const z = sizeFor(a, s, m, entry);
   if (z.skip && z.silent) return { skip: z.skip };
-  if (z.skip) { const k = z.skip.split(' (')[0].split(':')[0].replace(/score \d+ below \d+/, 'score too low'); a.skips[k] = (a.skips[k] || 0) + 1; return { skip: z.skip }; }
+  if (z.skip) { const k = z.skip.split(' (')[0].split(':')[0].replace(/score \d+ below \d+/, 'score too low'); const kk = (a.id !== 'research' && famOf(s.setup) === 'research') ? 'RESEARCH CALL: ' + k : k; a.skips[kk] = (a.skips[kk] || 0) + 1; return { skip: z.skip }; }
   const rule = a.id === 'flat' || a.id === 'aggressive' ? 'std' : exitFor(s);
   const tr = newTracker(s, rule, entry, fillT);
   const p = { id: uid(), acct: a.id, sig: s.id, coin: s.coin, venue: m.venue || 'pump', kind: s.kind, tf: s.tf, style: s.style, setup: s.setup, grade: s.grade, dir: s.dir, score: a.id === 'challenger' ? s.scoreC : s.score,
