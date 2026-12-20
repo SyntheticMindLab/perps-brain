@@ -118,7 +118,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .ma-line{position:absolute;left:6px;right:70px;top:3px;z-index:4;pointer-events:none;font-size:11px;font-weight:600;display:flex;flex-wrap:wrap;gap:0 10px;zoom:var(--ui);font-variant-numeric:tabular-nums;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}
 .ma-sub{position:absolute;left:6px;z-index:4;pointer-events:none;font-size:11px;font-weight:600;zoom:var(--ui);font-variant-numeric:tabular-nums;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}
 .mk-tgl{position:absolute;left:6px;z-index:5;display:flex;align-items:center;gap:5px;height:30px;padding:0 9px 0 7px;border-radius:8px;background:rgba(39,45,53,.82);border:1px solid rgba(255,255,255,.12);color:#eaecef;font-size:11.5px;font-weight:600;zoom:var(--ui)}.mk-tgl::after{content:'';position:absolute;inset:-7px}.mk-tgl svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.mk-tgl.off{color:#b7bdc6}
-.ghost-bar{position:absolute;z-index:5;left:6px;right:76px;top:40px;display:flex;align-items:center;gap:6px;background:rgba(39,45,53,.92);border:1px solid #5aa2ff66;border-radius:8px;padding:2px 2px 2px 9px;font-size:12px;zoom:var(--ui)}#ghostTxt{display:flex;justify-content:space-between;gap:8px;flex:1;min-width:0}#ghostTxt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ghost-bar button{width:36px;height:34px;flex:none;background:none;color:#b7bdc6;font-size:14px}.mk-tgl[hidden],.ghost-bar[hidden]{display:none}
+.ghost-bar{position:absolute;z-index:5;left:6px;right:76px;top:40px;display:flex;align-items:center;gap:6px;background:rgba(39,45,53,.92);border:1px solid #5aa2ff66;border-radius:8px;padding:2px 2px 2px 9px;font-size:12px;zoom:var(--ui)}#ghostTxt{display:flex;justify-content:space-between;gap:8px;flex:1;min-width:0}#ghostTxt i{font-style:normal;color:var(--dim);font-size:11px}#ghostTxt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ghost-bar button{width:36px;height:34px;flex:none;background:none;color:#b7bdc6;font-size:14px}.mk-tgl[hidden],.ghost-bar[hidden]{display:none}
 .cbox{position:absolute;z-index:5;top:24px;left:6px;width:142px;background:rgba(39,45,53,.88);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:5px 7px;font-size:11.5px;line-height:1.55;zoom:var(--ui);font-variant-numeric:tabular-nums}
 .cbox[hidden]{display:none}.cbox.r{left:auto;right:76px}.cbox div{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}.cbox span{color:#b7bdc6}
 .stats{display:flex;gap:12px;padding:3px 10px;font-size:11px;color:var(--muted);overflow-x:auto;scrollbar-width:none;white-space:nowrap;flex-shrink:0;zoom:var(--ui);font-variant-numeric:tabular-nums}.stats b{color:var(--text);font-weight:600}.stats:empty{display:none}
@@ -590,7 +590,7 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
 <div class="modal" id="settingsModal">
   <h3>Settings</h3>
   <div class="grid2">
-    <div class="field"><label>YOUR WALLET</label><input type="number" id="sBal" hidden><div class="small">$100 fresh every month. Add money in Lab → Battle.</div></div>
+    <div class="field"><label>YOUR WALLET</label><input type="number" id="sBal" hidden><div class="small">$100 comes in every week and everything is carried forward. Add money in Lab → Battle.</div></div>
     <div class="field"><label>SHOW RESULTS IN</label><select id="sUnits"><option value="usd">Dollars</option><option value="pct">% of wallet</option></select></div>
   </div>
   <h3 style="font-size:13px;margin-top:4px">Your server (signals, lab, learning)</h3>
@@ -1426,12 +1426,32 @@ const Live = {
     } catch (e) { st.binErr = String((e && e.message) || e); } finally { this.busy = false; }
   },
 };
+// Highest leverage for each Binance coin, copied from Binance's own page (Futures → Leverage & Margin, smallest position size).
+// A coin that is not in this list has no confirmed limit: it is held at 5x until someone types the number Binance shows.
+const BN_LEV_AT = '21 Dec 2026', BN_LEV = {}, BN_MMR = { 150: 0.004, 100: 0.005, 75: 0.01, 50: 0.015, 25: 0.02, 20: 0.025, 10: 0.05 };
+for (const [l, s] of Object.entries({
+  150: 'ETH BTC',
+  100: 'XRP SOL:C SOL NATGAS CL XPD XAU XAG COPPER BZ XPT USDBRL EURUSD:C USDJPY:C GBPUSD:C',
+  75: 'SUSHI PENDLE 1000BONK TRX 1000BONK:C POL TRX:C MANA ONDO ZEC:C ENS ZEC TAO AR FIL PUMP TRUMP A FIL:C DOT SEI QTUM IOTA ETHFI ETHFI:C CFX EGLD SUI BCH:C BCH KAITO BOME:C KAITO:C JUP TIA THETA COMP 1000PEPE FET INJ XTZ ETC FLUID CC RAYSOL DASH RUNE LTC:C LTC RENDER XRP:C ATOM JST LDO PENGU PROVE PENGU:C LIT YFI LINK MELANIA IMX VET LINK:C ZK NEAR AAVE WIF CAKE AAVE:C SPX WLD ASTER DYDX WLD:C MON KAIA MORPHO OPEN PLUME VIRTUAL HYPE GALA HYPE:C QNT ALL CRV BIO:C WAL APT ZRO ORDI:C NEO RSR NEO:C TWT 1000SHIB AVAX:C 1000LUNC AVAX UNI UNI:C AXS CHZ KAS XPL EIGEN STABLE BNB XMR AERO BNB:C DOGE SNX S DOGE:C XLM OP FARTCOIN ENA HBAR ALGO BSV PYTH SENT 1INCH STRK ADA JTO SFP 1000XEC PAXG SAND XAUT CVX ARB GRT SKY ZEN ICP GRASS 1000FLOKI SNDK SPCX',
+  50: 'CGPT CHIP REZ UMA SKL ALT MTL MANTRA 1000000MOG LISTA HOME STX GIGGLE IO AXL LINEA XVS FLUX BAND MEME HOT HYPER KGEN FOLKS ICNT NOT LUNA2 ZBT METIS AVNT MERL BIRB BRETT BEAMX SUI:C BOME BERA C BABY TURBO XVG 1000PEPE:C TIA:C AT ILV ACH ENSO ZORA ALICE GPS KAVA DOGS GLM MEGA POLYX LAYER ARPA CELO GMX CARV MOCA PHA ASTR CETUS EDGE RLC RIF JASMY LPT SAFE UB AUCTION RIVER GENIUS MASK RE WIF:C NEAR:C SSV CYBER 0G MAGIC PEOPLE HOLO DUSK SUN BNT BANK NIGHT SOMI BREV APE PROM G CATI KSM NXPC TRB W 2Z USDC FORM WLFI:C ENJ PUNDIX MANTA MET ZETA RONIN GMT GWEI SPACE RPL BIO RED KMNO FRAX MMT MOODENG AIXBT XPIN BIGTIME USTC ORDI WOO POWR MINA ON SPK LQTY COTI 1MBABYDOGE SLP ETHW 1000SHIB:C ONG ARKM RVN TOSHI NEIRO VTHO GRAM ZRX NIL MEW ME BAT CFG IOTX ATH USELESS AEVO KNC NMR SQD GAS IOST VANA FLOCK EDU DEEP ENA:C T FOGO ORCA ONE MIRA ANKR USUAL API3 AKT SOON ID ARB:C YGG ONT POPCAT BB CKB ZAMA COW ROSE SUPER CTSI CRCL MU SKHY SKHYNIX SOXL NVDA MRVL GOOGL SPY MSTR EWY DRAM',
+  25: 'SPELL SLX SAPIEN HUMA PIPPIN HIVE 1000SATS TRUMP:C ZKC XAN CELR CLANKER C98 PARTI INX BANANAS31 ZIL STBL SAHARA OGN BAN BANANA VVV DOOD STEEM WET KERNEL WAXP IN OG DIA APR SIGN TNSR AZTEC MUBARAK XAI ESP BROCCOLI714 EUL SYRUP GRVT TAG FIDA CRV:C F ORDER ALLO KAT AGLD NEWT PREDICT INIT JOE JELLYJELLY CHR HBAR:C BR PIXEL AIGENSYN CVC ADA:C SXT CTK ERA 1000CHEEMS BARD OPN LA BASED WCT KORU TSLA AMD INTC TMF HYUNDAI CBRS FLEX NBIS POPMART STRC LITE HK1810 APP VRT TXN TER KSTR CRWD CRWV TENCENT MINIMAX SNOW BMNR TZA GEV TBT AAPL SOFI PANW XBI HK0700 IREN SOXS COHR BITO SAMSUNG BE QQQ TTWO CAT SNXX ZHIPU INTW MUU',
+  20: 'DEXE GRIFFAIN B2 IDOL PIEVERSE ARX SWARMS B TAIKO MAGMA YB BTCDOM ACE SOLV EDEN BLUR PONS POWER DODOX AIO 4 ANIME ELSA TST BMT TRIA PHAROS GOAT 1000CAT ROBO TRUTH AIOT CT OPG STO SKR PRL COLLECT CTR IRYS JCT SAGA HEMI ARC FIGHT LSK FF DATAIP DATAIP:C BILL MARSCOIN Q UAI ALAB HK0625 NU SQQQ SOXX DKNG BRKB CSOPSKHYNIX2L KODEX200 HPE NAVER HD AMC JPM USAR ASE ZM NIO ANDD BYD HANMI MELI STXX LGELECTRONICS CYPH IGV UBER AAOI LRCX ZHONGJI KLAC MCD OXY SHOP COST PYPL CXMT EIDO EBAY SKDD NVD MEITUAN NET SMCI RUM XLE COIN GPRO UVXY TSMC VKTX IBIT PFE MRK PLTR VST QCOM NFLX NVO SECZ CRM MSFT TWST MSTU IONQ DIS GS AMZN GME HIMS BABA ASTS FOXCONN JNJ EWT FLNC SMH TEM CVNA MP MARA ZS SAMSUNGEM FTNT CCJ AXTI NOK ABBV AKAM ETN CIEN MRNA ANUU AMAT BX OKLO MEDIATEK GLW ZCSH TEAM IBKR MDT META RDDT DJT LLY DAMD PATH GTLB ARM PAYP RBLX OURA UNH XIAOMI ARTY RAM BWET ANT EWZS RIVN GDX ADBE JD HK0992 DDOG CRDO EQT STM WDC ORCL V SKUU EWZ MVLL AVGO ONDS UNITREE SMR OPENAI SONY HK1888 WEN NOW WMT RKLB IBM MDB AMDL XOM IVV TSLL ASML FRHC DELL TQQQ ACN GIGADEV SNPS RDW EWJ BBX CEG LYTE AMGN USDEX KO MOONSHOT HUT BAC IWM ANET CRML PDD APLD NVDL KUAISHOU AGPU NKE URNM TSM HOOD CSCO',
+  10: 'SHELL CHILLGUY HMSTR ZEREBRO DOS KOMA HANA SYN AVA TURTLE BLUAI O AVAAI TREE M COAI RESOLV TUT HAEDAL GUN BEAT BICO AKE BSB ARIA TOWNS ALPINE ARK PLAY TAC FLOW AIA RAVE US ESPORTS TRUST LIGHT AIN GTC ACT SOPH BTR ASR BEL RARE ACU DYM CLO H BROCCOLIF3B SANTOS EVAA AWE STAR FHE SKYAI SONIC TA DRIFT TRADOOR BTW TAKE NOM THE LAB CAP ZEST AGT LUMIA MOVE SIREN COOKIE PORTAL MAVIA DOLO MAV CYS BULLA SCR XNY SPORTFUN VELVET BAS NAORIS WLFI ALCH KITE TLM MYX CSOPSAMSUNG2L BSP FWDI QNTX BNC PENG BOT SHAZ'
+})) for (const x of s.split(' ')) BN_LEV[x.endsWith(':C') ? x.slice(0, -2) + 'USDC' : x + 'USDT'] = +l;
+// A past battle trade that used more leverage than Binance allows is counted again at the real limit: same amount, same entry and exit, smaller position.
+function capLev(t, season) {
+  if (!t || t.deleted || t.legacy || t.levFix || !String(t.coin || '').startsWith('BN:') || !season) return false; const cap = BN_LEV[String(t.coin).slice(3)]; if (!cap || !(t.lev > cap)) return false;
+  const k = cap / t.lev; t.levFix = { lev: t.lev, pnl: t.pnl != null ? t.pnl : null };
+  for (const f of ['coins', 'notional', 'riskUsd', 'realised', 'funding', 'pnl']) if (typeof t[f] === 'number') t[f] = +(t[f] * k).toPrecision(12);
+  t.lev = cap; t.maxLev = cap; t.mmr = BN_MMR[cap] || 0.05; if (t.status === 'OPEN' && t.entry) t.liq = t.entry * (1 - t.dir / cap) / (1 - t.dir * t.mmr); return true;
+}
 const binSub = (x) => { const s = (x.underlyingSubType || []).slice(); if (x.underlyingType === 'PREMARKET' && !s.some(v => /ipo/i.test(v))) s.push('Pre-IPO'); return s; };
+const bnOwnLev = () => load('ps_ownlev', {});
 function applyBinance(L) {                                                  // L: compact list [symbol, quote, tradfi, step, minNotional, pxDecimals, types, listedAt, fundingHours]
   const seen = new Set(st.coins);
   L.forEach((x, i) => {
-    const [sym, quote, tf, step, mn, pd, subs, onboard, fH] = x, name = 'BN:' + sym, top = /^(BTC|ETH)USD[TC]$/.test(sym);
-    st.meta[name] = { name, maxLeverage: top ? 100 : (i < 15 ? 50 : 25), szDecimals: Math.max(0, Math.round(-Math.log10(+step))), minNotional: +mn || 5, fundH: fH || 8, mmr: top ? 0.004 : i < 15 ? 0.005 : 0.01, pxDec: pd, quote, tradfi: !!tf, subs: subs || [], onboard };
+    const [sym, quote, tf, step, mn, pd, subs, onboard, fH] = x, name = 'BN:' + sym;
+    st.meta[name] = { name, maxLeverage: BN_LEV[sym] || bnOwnLev()[sym] || 5, levOk: !!BN_LEV[sym], szDecimals: Math.max(0, Math.round(-Math.log10(+step))), minNotional: +mn || 5, fundH: fH || 8, mmr: BN_MMR[BN_LEV[sym] || bnOwnLev()[sym]] || 0.05, pxDec: pd, quote, tradfi: !!tf, subs: subs || [], onboard };
     if (!seen.has(name)) st.coins.push(name);
   });
 }
@@ -2238,9 +2258,10 @@ const Sync = (() => {
   }
 
   // ---- remote changes ----
+  function fixOld() { let n = 0; for (const t of trades) { if (t.legacy || t.levFix) continue; const id = String(t.id), m = meta(t), same = SH.t[id] === m; if (capLev(t, inSeason(t))) { n++; if (same) SH.t[id] = meta(t); } } if (n) { save(LS.trades, trades); saveShadow(); } return n; }
   function applyTrade(id, r) {
     if (r == null || typeof r !== 'object') return;
-    id = String(id); SH.t[id] = meta(r);
+    capLev(r, inSeason(r)); id = String(id); SH.t[id] = meta(r);
     const i = trades.findIndex(t => !t.legacy && String(t.id) === id), l = i >= 0 ? trades[i] : null;
     if (l && meta(l) === meta(r)) return;                       // already the same (usually our own write coming back)
     if (l && wins(l, r)) return;                                // ours is further along → flushTrades re-uploads it
@@ -2356,7 +2377,7 @@ const Sync = (() => {
   window.addEventListener('online', () => { if (ok()) { if (!es || es.readyState === 2) connect(); drain(); } });
 
   async function command(c) { const r = await fetch(url('/cmd'), { method: 'POST', body: JSON.stringify({ ...c, t: { '.sv': 'timestamp' }, by: me() }) }); if (!r.ok) throw new Error(await errText(r)); act(`asked the brain: ${c.type === 'toggleRule' ? 'turn ' + (c.on ? 'ON' : 'OFF') + ' an avoid rule' : c.type === 'learnNow' ? 'run learning now' : c.type === 'researchCopy' ? `let ${c.acct} trade ${{ only: 'research calls only', both: 'both kinds of calls' }[c.mode] || 'its own signals only'}` : 'write a coach note'}`); }
-  return { command, publishMe, get players() { return PL; }, get topups() { return TU; }, get copy() { return CP; }, get copylog() { return CL; }, putCopy, putLog, addTopup, act, connect, flushTrades, flushDrawings, statusText, setStatus, get activity() { return ACT; }, get state() { return state; }, ok };
+  return { fixOld, command, publishMe, get players() { return PL; }, get topups() { return TU; }, get copy() { return CP; }, get copylog() { return CL; }, putCopy, putLog, addTopup, act, connect, flushTrades, flushDrawings, statusText, setStatus, get activity() { return ACT; }, get state() { return state; }, ok };
 })();
 const newDid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -2712,11 +2733,11 @@ const isPos = (t) => !t.legacy && t.status === 'OPEN';
 const fpc = (v, coin) => (v == null || !isFinite(v)) ? '--' : Number(v).toFixed(precOf(coin, v));
 // Everything that differs per venue. Pump.fun perps run on Hyperliquid's books: $10 minimum position, hourly funding,
 // maintenance margin = half of 1/maxLeverage. Binance USDT-M: per-symbol minimum (exchangeInfo), funding every 8h (some 4h),
-// maintenance ~0.4–1% for small positions. Binance max leverage per coin needs an API key, so it is approximate (≈).
+// maintenance ~0.4–1% for small positions. Binance max leverage per coin comes from the BN_LEV list.
 const fees = (coin) => isBN(coin || ui.coin) ? { tin: settings.bnTaker / 100, tout: settings.bnTaker / 100, mk: settings.bnMaker / 100 } : { tin: settings.feeIn / 100, tout: settings.feeOut / 100, mk: settings.feeMaker / 100 };
 const minOrder = (coin) => isBN(coin) ? ((st.meta[coin] && st.meta[coin].minNotional) || 5) : 10;
 const fundEveryH = (coin) => isBN(coin) ? ((st.meta[coin] && st.meta[coin].fundH) || 8) : 1;
-const maxLevOf = (coin) => (st.meta[coin] && st.meta[coin].maxLeverage) || (isBN(coin) ? 20 : 10);
+const maxLevOf = (coin) => (st.meta[coin] && st.meta[coin].maxLeverage) || (isBN(coin) ? BN_LEV[String(coin).slice(3)] || 5 : 10);
 function liqFor(coin, px, dir, lev, mx) {
   if (!isBN(coin)) return Engine.liqPrice(px, dir, lev, mx || maxLevOf(coin));
   const mmr = (st.meta[coin] && st.meta[coin].mmr) || 0.005;
@@ -2725,7 +2746,7 @@ function liqFor(coin, px, dir, lev, mx) {
 const VENUE_NAME = (coin) => isBN(coin) ? 'Binance Futures' : 'Pump.fun';
 function venueLine(coin) {
   const f = fees(coin), bn = isBN(coin), fh = fundEveryH(coin);
-  return `<b>${VENUE_NAME(coin)}</b> · fees ${(f.tin * 100).toFixed(3)}% taker / ${(f.mk * 100).toFixed(3)}% maker · max ${bn ? '≈' : ''}${maxLevOf(coin)}× · min position $${minOrder(coin)} · funding ${fh === 1 ? 'hourly' : 'every ' + fh + 'h'}`;
+  return `<b>${VENUE_NAME(coin)}</b> · fees ${(f.tin * 100).toFixed(3)}% taker / ${(f.mk * 100).toFixed(3)}% maker · max ${maxLevOf(coin)}×${bn ? BN_LEV[String(coin).slice(3)] ? ' (Binance, ' + BN_LEV_AT + ')' : ' <button class="linkbtn" onclick="UI.ownLev()">limit not confirmed, set it</button>' : ''} · min position $${minOrder(coin)} · funding ${fh === 1 ? 'hourly' : 'every ' + fh + 'h'}`;
 }
 // same market on the other venue: BTC ↔ BN:BTCUSDT, kPEPE ↔ BN:1000PEPEUSDT
 function twinCoin(coin) {
@@ -2754,22 +2775,26 @@ const isMine = (t) => !meKey() || pKey(ownerName(t)) === meKey();
 let wView = 'me';                                                          // whose trades the Positions screen shows: me / <person> / all
 const inView = (t) => wView === 'all' || (wView === 'me' ? isMine(t) : pKey(ownerName(t)) === wView);
 function people() { const m = new Map(), add = (n) => { const k = pKey(n); if (k && !m.has(k)) m.set(k, canonName(n)); }; if (meKey()) add(settings.userName); for (const k in Sync.players) if (Sync.players[k] && Sync.players[k].name) add(Sync.players[k].name); for (const t of trades) if (!t.legacy) add(ownerName(t)); return m; }
-// Monthly wallet: everyone gets a fresh $100 on the 1st (Indian time) and may add up to $100 more during the month, in steps, every step logged.
-// Profit or loss of finished months is carried in a running total next to the wallet. Trades placed before SEASON0 belong to the old $500 wallet.
-const SEASON0 = Date.parse('2026-12-20T01:40:00+05:30'), MONTH_CASH = 100, ADD_MAX = 100, IST = 330 * 6e4;
+// One wallet per person that is never reset. Everyone gets $100 at the start of every week's battle (Monday 12 AM, Indian time) and may add up to $100 more per month.
+// All profit and loss stays in it. Trades placed before SEASON0 belong to the old $500 wallet.
+const SEASON0 = Date.parse('2026-12-20T01:40:00+05:30'), WEEK_CASH = 100, ADD_MAX = 100, IST = 330 * 6e4;
 const istMonth = (t) => new Date(t + IST).toISOString().slice(0, 7), istDayOf = (t) => new Date(t + IST).toISOString().slice(0, 10);
 const placedAt = (t) => (t.created ? ms13(t.created) : 0) || (t.plan && t.plan.at) || t.openTime || ms13(+t.id || 0), inSeason = (t) => !t.legacy && placedAt(t) >= SEASON0;
 const closedAt = (t) => t.closeTime || t.exitTime || 0;
 const byWho = (k) => (t) => k === 'me' ? isMine(t) : pKey(ownerName(t)) === k;
 const addsOf = (k, mo) => { const kk = k === 'me' ? meKey() || 'me' : k; return Object.values(Sync.topups || {}).filter(x => x && x.type === 'add' && x.key === kk && (!mo || x.month === mo)).sort((a, b) => a.t - b.t); };
 const addedIn = (k, mo) => Math.min(ADD_MAX, addsOf(k, mo).reduce((a, x) => a + (+x.amt || 0), 0));
-function walletOf(k, mo = istMonth(Date.now())) {                          // k: 'me' or a person key
-  const L = trades.filter(t => inSeason(t) && byWho(k)(t)), done = L.filter(t => t.status === 'CLOSED' && isFinite(t.pnl)), closed = done.filter(t => istMonth(closedAt(t)) === mo), open = L.filter(isPos), wait = L.filter(t => t.status === 'PENDING');
-  const added = addedIn(k, mo), put = MONTH_CASH + added, pnl = closed.reduce((a, t) => a + t.pnl, 0), carried = done.filter(t => istMonth(closedAt(t)) < mo).reduce((a, t) => a + t.pnl, 0), cashNow = put + pnl;
+function walletOf(k) {                                                     // k: 'me' or a person key
+  const L = trades.filter(t => inSeason(t) && byWho(k)(t)), done = L.filter(t => t.status === 'CLOSED' && isFinite(t.pnl)), closed = done, open = L.filter(isPos), wait = L.filter(t => t.status === 'PENDING'), end = Date.now() + 1;
+  const weekly = grants(0, end), added = addedBetween(k, 0, end), put = weekly + added, pnl = closed.reduce((a, t) => a + t.pnl, 0), cashNow = put + pnl;
   const booked = open.reduce((a, t) => a + (t.realised || 0) - t.notional * t.feeIn + (t.funding || 0), 0);      // already won/lost on open trades: half closed at TP1, entry fee, funding
   const margin = open.reduce((a, t) => a + t.margin * t.left, 0) + wait.reduce((a, t) => a + t.margin, 0), eq = cashNow + open.reduce((a, t) => a + upnl(t), 0);
-  return { put, added, start: put, closed, done, open, pnl, carried, cash: cashNow, eq, margin, avail: Math.max(0, cashNow + booked - margin) };
+  return { put, weekly, added, start: put, closed, done, open, pnl, cash: cashNow, eq, margin, avail: Math.max(0, cashNow + booked - margin) };
 }
+const weekStart = (t) => { const n = new Date(t + IST), d = (n.getUTCDay() + 6) % 7; return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - d) - IST; };
+const grants = (a, b) => { let n = 0; for (let t = weekStart(SEASON0); Math.max(t, SEASON0) < b && n < 2000; t += 6048e5) if (Math.max(t, SEASON0) >= a) n++; return n * WEEK_CASH; };   // weekly $100s that arrived from a up to (not including) b
+// top-ups between two moments; never more than $100 of them count per month
+const addedBetween = (k, a, b) => { const m = {}; let s = 0; for (const x of addsOf(k)) { const left = ADD_MAX - (m[x.month] || 0), v = Math.max(0, Math.min(left, +x.amt || 0)); m[x.month] = (m[x.month] || 0) + v; if (x.t >= a && x.t < b) s += v; } return s; };
 const okOther = (t) => { if (isMine(t) || !ownerName(t)) return true; toast(`This is ${ownerName(t)}'s trade. Only ${ownerName(t)} can change or close it.`, 4500); return false; };
 function modLog(t, what, from, to, by) { (t.mods = t.mods || []).push({ t: Date.now(), by: by || settings.userName || 'me', what, from: from ?? null, to: to ?? null }); if (t.mods.length > 40) t.mods.splice(1, 1); }
 const closedAll = () => trades.filter(t => t.status === 'CLOSED' && isFinite(t.pnl));
@@ -2798,7 +2823,10 @@ function guardState() {
   return { streak, cdUntil: cdUntil > Date.now() ? cdUntil : 0, dayPnl, dayHit: dayPnl <= -dayBase * g.dayPct / 100, open: trades.filter(t => isPos(t) && isMine(t) && inSeason(t)).length };
 }
 
-function walletDrop() { const w = walletOf('me'); let e = w.put, pk = e; for (const t of w.closed.slice().sort((a, b) => closedAt(a) - closedAt(b))) { e += t.pnl; pk = Math.max(pk, e); } pk = Math.max(pk, w.eq); return pk > 0 ? (pk - w.eq) / pk * 100 : 0; }
+function walletDrop() {
+  const w = walletOf('me'), E = w.closed.map(t => [closedAt(t), t.pnl, 0]); for (let t = weekStart(SEASON0); t <= Date.now(); t += 6048e5) E.push([Math.max(t, SEASON0), WEEK_CASH, 1]); for (const x of addsOf('me')) E.push([x.t, +x.amt || 0, 1]);
+  let e = 0, pk = 0, dd = 0; for (const [, v, money] of E.sort((a, b) => a[0] - b[0])) { e += v; pk = money ? pk + v : Math.max(pk, e); } pk = Math.max(pk, w.eq); if (pk > 0) dd = (pk - w.eq) / pk * 100; return Math.max(0, dd);
+}
 
 // ---------------- order ticket ----------------
 const CONF = { low: { name: 'Low', risk: 0.5, lev: 3 }, med: { name: 'Medium', risk: 1, lev: 5 }, high: { name: 'High', risk: 2, lev: 10 }, max: { name: 'Max', risk: 4, lev: 25 } };
@@ -2881,6 +2909,7 @@ function tkProblemsRaw(c) {
   if (!c.valid) bad.push(`Stop must be ${tk.dir === 1 ? 'below' : 'above'} the entry for a ${tk.dir === 1 ? 'long' : 'short'}.`);
   if (c.valid && !c.liqOk) bad.push('Liquidation comes before your stop — lower the leverage.');
   if (c.margin > available() + 1e-9) { const left = ADD_MAX - addedIn('me', istMonth(Date.now())); bad.push(`Margin $${c.margin.toFixed(2)} is more than your available $${available().toFixed(2)}.${left > 0 ? ` You can still add $${left.toFixed(0)} this month in Lab → Battle.` : ''}`); }
+  if (isBN(ui.coin) && c.notional > 5000 && c.lev > 10) warn.push(`Binance lowers the highest leverage on bigger positions, on many coins from about $5,000. Yours is $${c.notional.toFixed(0)}.`);
   if (c.notional < minOrder(ui.coin)) bad.push(`${VENUE_NAME(ui.coin)} needs a position of at least $${minOrder(ui.coin)} (amount × leverage). Raise the leverage or the amount.`);
   if (KIND(ui.coin) === 'tradfi' && !tradfiOpen(ui.coin, Date.now())) warn.push('The real market behind this is closed (weekend, holiday or outside US hours). Prices here move on thin trading; the Brain does not trade these now.');
   if (gs.cdUntil) bad.push(`Cooldown: ${gs.streak} losses in a row — new trades blocked until ${new Date(gs.cdUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
@@ -3196,17 +3225,25 @@ function placeMarks() {
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M9.9 5.2A10 10 0 0 1 12 5c6.400 0 10 7 10 7a17 17 0 0 1-3.200 4M6.300 6.800A16.500 16.500 0 0 0 2 12s3.600 7 10 7a9.900 9.900 0 0 0 4.300-1"/></svg>';
 // ---------------- someone else's paper trade on the chart (a copied trade or a bot's trade), live ----------------
 // { id, name, coin, dir, lev, entry, qty, openT, last, upnl, closeT, exit, pnl, theirs, stop, tps }
+function cpGhost(tr, id) {                                                  // one copied trade, ready for the chart
+  const x = cpList().find(y => y.id === tr), v = x && cpView(x), t = v && [...v.open, ...v.closed].find(y => String(y.id) === String(id)); if (!t) return null;
+  return { id: 'c' + t.id, tr, tid: t.id, src: cpData, margin: t.margin, name: `Copy of ${x.name || shortA(x.addr)}`, coin: t.coin, dir: t.dir, lev: t.lev, entry: t.entry, qty: t.qty || t.margin * t.lev / t.entry, openT: t.openT, last: t.last, upnl: t.upnl, closeT: t.closeT && t.exit ? t.closeT : null, exit: t.exit, pnl: t.pnl, theirs: t.their && t.their.entry, ev: t.ev && t.ev.length && t.ev[0].t > t.openT + 6e4 ? [{ t: t.openT, b: t.dir === 1 ? 1 : 0 }, ...t.ev] : t.ev || null, stop: t.prot && t.prot.sl, tps: (t.prot && t.prot.tp) || [], liq: t.prot && t.prot.liq };
+}
 function ghostPnl(g) { if (g.closeT) return g.pnl; const p = mid(g.coin); if (!(p > 0)) return g.upnl; return g.upnl != null && g.last > 0 ? g.upnl + g.dir * g.qty * (p - g.last) : g.dir * g.qty * (p - g.entry); }
 function ghostLines(g) {
   const p = mid(g.coin), sp = (v) => { const x = (v - g.entry) / g.entry * g.dir * 100; return (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(2) + '%'; }, u = ghostPnl(g), L = [{ k: 'gE', label: `${g.name} ${g.dir === 1 ? 'LONG' : 'SHORT'}${!g.closeT && p ? ' ' + sp(p) : ''}${u != null ? ' · ' + sgD(u) : ''}`, v: g.entry, color: '#5aa2ff', solid: true }];
-  if (g.theirs && Math.abs(g.theirs - g.entry) / g.entry > 1e-4) L.push({ k: 'gT', label: 'THEIR ENTRY', v: g.theirs, color: '#b48cff' }); if (g.closeT) L.push({ k: 'gX', label: 'EXIT ' + sp(g.exit), v: g.exit, color: g.pnl >= 0 ? '#2ebd85' : '#f6465d' });
-  if (g.stop && !g.closeT) L.push({ k: 'gS', label: 'STOP ' + sp(g.stop), v: g.stop, color: '#f6465d' }); if (!g.closeT) (g.tps || []).forEach((v, i) => L.push({ k: 'gP' + i, label: `TP${i + 1} ` + sp(v), v, color: '#2ebd85' })); return L;
+  if (g.theirs && Math.abs(g.theirs - g.entry) / g.entry > 0.0015) L.push({ k: 'gT', label: 'THEIR ENTRY', v: g.theirs, color: '#b48cff' }); if (g.closeT) L.push({ k: 'gX', label: 'EXIT ' + sp(g.exit), v: g.exit, color: g.pnl >= 0 ? '#2ebd85' : '#f6465d' });
+  if (g.liq > 0 && !g.closeT) L.push({ k: 'gL', label: 'THEIR LIQUIDATION ' + sp(g.liq), v: g.liq, color: '#b48cff' });
+  if (g.stop && !g.closeT) L.push({ k: 'gS', label: (g.tr ? 'THEIR STOP ' : 'STOP ') + sp(g.stop), v: g.stop, color: '#f6465d' }); if (!g.closeT) (g.tps || []).forEach((v, i) => L.push({ k: 'gP' + i, label: `${g.tr ? 'THEIR ' : ''}TP${i + 1} ` + sp(v), v, color: '#2ebd85' })); return L;
 }
 function drawGhost() {
   const g = st.ghost, box = $('ghostBar'); if (g && g.coin !== ui.coin) { st.ghost = null; st.levelsSig = null; } if (!st.ghost) { if (!box.hidden) { box.hidden = true; bulkRemove(['ghost']); st.ghostSig = null; } return; }
-  const u = ghostPnl(g), p = mid(g.coin); box.hidden = false; const h = `<span><b>${esc(g.name)}</b> · ${g.dir === 1 ? 'Long' : 'Short'} ${g.lev}× · ${g.closeT ? 'closed' : ago(g.openT)}</span><b class="num ${cls(u || 0)}">${u != null ? sgD(u) : 'no price'}</b>`; if ($('ghostTxt').innerHTML !== h) $('ghostTxt').innerHTML = h;
-  const L = chart.getDataList(), sig = g.id + ui.tf + (L.length ? L[0].timestamp : 0) + L.length; if (!L.length || sig === st.ghostSig) return; st.ghostSig = sig; bulkRemove(['ghost']);
+  if (g.tr && !g.closeT) loadCopy().then(() => { if (st.ghost === g && g.src !== cpData) { const n = cpGhost(g.tr, g.tid); if (n) { st.ghost = n; st.levelsSig = null; } else g.src = cpData; } });   // follows new buys, sells and the close
+  const u = ghostPnl(g), p = mid(g.coin); box.hidden = false; const h = `<span><b>${esc(g.name)}</b> · ${g.dir === 1 ? 'Long' : 'Short'} ${g.lev}× · ${g.closeT ? 'closed' : ago(g.openT)}${g.tr ? `<br><i>${g.margin ? `$${g.margin.toFixed(2)} in · ` : ''}at ${fpc(g.entry, g.coin)}${g.closeT ? ' · out ' + fpc(g.exit, g.coin) : g.theirs ? ' · they ' + fpc(g.theirs, g.coin) : ''}</i>` : ''}</span><b class="num ${cls(u || 0)}">${u != null ? sgD(u) : 'no price'}</b>`; if ($('ghostTxt').innerHTML !== h) $('ghostTxt').innerHTML = h;
+  const L = chart.getDataList(), sig = g.id + (g.ev ? g.ev.length : 0) + ui.tf + (L.length ? L[0].timestamp : 0) + L.length; if (!L.length || sig === st.ghostSig) return; st.ghostSig = sig; bulkRemove(['ghost']);
   const put = (ms, buy, pnl) => { if (ms < L[0].timestamp) return; let i = L.length - 1; while (i > 0 && L[i].timestamp > ms) i--; chart.createOverlay({ name: 'fillMark', groupId: 'ghost', lock: true, zLevel: 7, points: [{ timestamp: L[i].timestamp, value: buy ? L[i].low : L[i].high }], extendData: { t: buy ? 'BUY' : 'SELL', buy, n: 0, pnl } }); };
+  if (g.ev && g.ev.length) { const B = new Map(); for (const e of g.ev) { if (e.t < L[0].timestamp) continue; let i = L.length - 1; while (i > 0 && L[i].timestamp > e.t) i--; const k = i + (e.b ? 'b' : 's'); B.set(k, { i, b: e.b, n: ((B.get(k) || {}).n || 0) + 1 }); }
+    for (const e of B.values()) chart.createOverlay({ name: 'fillMark', groupId: 'ghost', lock: true, zLevel: 7, points: [{ timestamp: L[e.i].timestamp, value: e.b ? L[e.i].low : L[e.i].high }], extendData: { t: (e.b ? 'BUY' : 'SELL') + (e.n > 1 ? ' ×' + e.n : ''), buy: !!e.b, n: 0, pnl: null } }); return; }
   put(g.openT, g.dir === 1, null); if (g.closeT) put(g.closeT, g.dir !== 1, g.pnl);
 }
 function showGhost(g) {
@@ -3292,7 +3329,7 @@ function renderPositions() {
         ${(() => { const n = t.margin * t.left * t.lev, g = (p) => n * (p - t.entry) / t.entry * t.dir; if (t.tpMode === 'single') return `<div class="verd">At TP: <b class="up">+$${g(t.tp).toFixed(2)}</b> before fees</div>`; if (t.tpMode !== 'plan') return ''; if (t.tp1Done) return `<div class="verd">At TP2: <b class="up">+$${g(t.tp2).toFixed(2)}</b> more, before fees</div>`; const a = g(t.tp1) / 2, b = g(t.tp2) / 2; return `<div class="verd">TP1 (sells half): <b class="up">+$${a.toFixed(2)}</b> · then TP2: <b class="up">+$${b.toFixed(2)}</b> · total <b class="up">+$${(a + b).toFixed(2)}</b> before fees</div>`; })()}
         ${v ? `<div class="verd">Tool says: <b class="${v.level >= 3 ? 'down' : v.level >= 1 ? 'amber' : 'up'}">${esc(v.action)}</b> — ${esc(v.reason)}</div>` : `<div class="verd">${esc(t.setup)}${t.grade ? ' · ' + t.grade : ''}${t.reason ? ' · “' + esc(t.reason) + '”' : ''}</div>`}
         ${!isMine(t) && ownerName(t) ? `<div class="small">Only ${esc(ownerName(t))} can change or close this trade.</div>` : `<div class="acts5"><button onclick="UI.partial(${t.id},.25)">25%</button><button onclick="UI.partial(${t.id},.5)">50%</button><button onclick="UI.partial(${t.id},.75)">75%</button><button class="x" onclick="UI.partial(${t.id},1)">Close</button><button onclick="UI.editLv(${t.id})">TP/SL</button></div>`}
-        <div class="acts3"><button onclick="UI.showTrade(${t.id})">Show chart</button><button onclick="UI.copyTrade(${t.id})">Copy text</button>${isMine(t) || !ownerName(t) ? `<button onclick="UI.markReal(${t.id})">${t.real ? 'Real ✓' : 'Took it real?'}</button>` : ''}</div>
+        ${t.levFix ? `<div class="small amber">Leverage corrected from ${t.levFix.lev}× to ${t.lev}×, the most Binance allows.${t.levFix.pnl != null ? ` Result was ${money(t.levFix.pnl)}.` : ''}</div>` : ''}<div class="acts3"><button onclick="UI.showTrade(${t.id})">Show chart</button><button onclick="UI.copyTrade(${t.id})">Copy text</button>${isMine(t) || !ownerName(t) ? `<button onclick="UI.markReal(${t.id})">${t.real ? 'Real ✓' : 'Took it real?'}</button>` : ''}</div>
       </div>`;
     }).join('') || '<div class="empty">No open positions. Open one from the Trade tab or copy a bot signal.</div>';
   } else if (pTab === 'ord') {
@@ -3342,7 +3379,7 @@ function histCard(t) {
     ${t.broke ? `<div class="small amber">Guard said: ${t.broke.map(esc).join(' · ')}</div>` : ''}
     ${t.real ? `<div class="small">Real trade: entry ${t.real.entry ? fpc(t.real.entry, t.coin) : 'same'} · exit ${t.real.exit ? fpc(t.real.exit, t.coin) : 'same'}</div>` : ''}
     ${t.notes ? `<div class="small" style="color:var(--text)">📝 ${esc(t.notes)}</div>` : ''}
-    <div class="acts4"><button onclick="UI.replay(${t.id})">▶ Replay</button><button onclick="UI.showTrade(${t.id})">Chart</button><button onclick="UI.editNote(${t.id})">Note</button><button onclick="UI.markReal(${t.id})">${t.real ? 'Real ✓' : 'Real?'}</button></div></div>`;
+    ${t.levFix ? `<div class="small amber">Leverage corrected from ${t.levFix.lev}× to ${t.lev}×, the most Binance allows.${t.levFix.pnl != null ? ` Result was ${money(t.levFix.pnl)}.` : ''}</div>` : ''}<div class="acts4"><button onclick="UI.replay(${t.id})">▶ Replay</button><button onclick="UI.showTrade(${t.id})">Chart</button><button onclick="UI.editNote(${t.id})">Note</button><button onclick="UI.markReal(${t.id})">${t.real ? 'Real ✓' : 'Real?'}</button></div></div>`;
 }
 function grp(list, key) { const m = {}; list.forEach(t => { const k = key(t); (m[k] = m[k] || []).push(t); }); return Object.entries(m).map(([k, l]) => ({ k, n: l.length, win: l.filter(t => t.pnl > 0).length / l.length, avgR: l.reduce((a, t) => a + t.r, 0) / l.length, pnl: l.reduce((a, t) => a + t.pnl, 0) })).sort((a, b) => b.avgR - a.avgR); }
 function tblHtml(rows, title, note) {
@@ -3617,7 +3654,7 @@ function anHtml(a, done) {
 function cpTrade(t, x, done) {
   const v = done ? t.pnl : t.upnl, gap = t.their && t.their.entry ? (t.entry - t.their.entry) / t.their.entry * 100 : null;
   return `<details class="pos"><summary style="cursor:pointer;list-style:none"><div class="hd"><span class="tag ${t.dir === 1 ? 'l' : 's'}">${t.dir === 1 ? 'LONG' : 'SHORT'} ${t.lev}×</span><b>${esc(dispCoin(t.coin))}</b><span class="spacer"></span><b class="num ${cls(v || 0)}">${v == null ? '--' : sgD(v)}</b></div>
-    <div class="small">${fpa(t.entry)} → ${done ? fpa(t.exit) : t.last != null ? fpa(t.last) + ' now' : 'waiting for a price'} · ${done ? `held ${ago(Date.now() - (t.closeT - t.openT))} · closed ${ago(t.closeT)} ago` : `open ${ago(t.openT)}`} · <span style="color:var(--blue)">why?</span></div></summary>
+    <div class="small">${fpa(t.entry)} → ${done ? fpa(t.exit) : t.last != null ? fpa(t.last) + ' now' : 'waiting for a price'}<button class="linkbtn" style="float:right;padding:6px 0 6px 12px" onclick="event.preventDefault();event.stopPropagation();UI.cpChart('${x.id}','${t.id}')">Chart</button> · ${done ? `held ${ago(Date.now() - (t.closeT - t.openT))} · closed ${ago(t.closeT)} ago` : `open ${ago(t.openT)}`} · <span style="color:var(--blue)">why?</span></div></summary>
     ${gap != null ? `<div class="small">They got ${fpa(t.their.entry)}, the copy got ${fpa(t.entry)} (${Math.abs(gap).toFixed(2)}% ${gap * t.dir > 0 ? 'worse' : 'better'}).</div>` : ''}${anHtml(t.an, done)}
     <button class="btn ghost" style="margin-top:6px" onclick="UI.cpChart('${x.id}','${t.id}')">${done ? 'Show on chart' : 'Watch live on chart'}</button>${x.src === 'binance' ? `<div class="acts2" style="margin-top:6px">${done ? '' : `<button onclick="UI.cpClose('${t.id}')">They closed it</button>`}<button onclick="UI.cpDel('${t.id}')" style="color:var(--down)">Delete</button></div>` : ''}</details>`;
 }
@@ -3631,6 +3668,7 @@ function renderCopy(body) {
   const L = cpList(), V = L.map(x => [x, cpView(x)]), put = L.length * COPY_CASH, eq = V.reduce((a, [, v]) => a + v.eq, 0), n = V.reduce((a, [, v]) => a + v.n, 0), w = V.reduce((a, [, v]) => a + v.w, 0), P = cpF.src === 'pump';
   const ok = Sync.ok() && meKey();
   body.innerHTML = `<div class="card"><h4><span>Copy wallet</span><b class="num ${cls(eq - put)}">${L.length ? `$${eq.toFixed(2)} · ${sgP((eq - put) / put * 100)}` : 'empty'}</b></h4><div class="small">${L.length ? `${L.length} trader${L.length > 1 ? 's' : ''}, $${COPY_CASH} paper money each · ${n} closed copies${n ? `, ${Math.round(w / n * 100)}% won` : ''}. ` : ''}Takes only the trades of the people below. Not part of the battle or of your wallets.</div></div>` +
+    (V.some(([, v]) => v.open.length) ? `<div class="card"><h4><span>Open copies</span><span class="small">tap to see it live on the chart</span></h4>${V.flatMap(([x, v]) => v.open.map(t => `<button class="row" style="width:100%;background:none;text-align:left;min-height:44px" onclick="UI.cpChart('${x.id}','${t.id}')"><span><span class="tag ${t.dir === 1 ? 'l' : 's'}">${t.dir === 1 ? 'LONG' : 'SHORT'} ${t.lev}×</span> <b style="color:var(--text)">${esc(dispCoin(t.coin))}</b> · ${esc(x.name || shortA(x.addr))}</span>${((u) => `<b class="num ${cls(u || 0)}">${u == null ? '--' : sgD(u)} ›</b>`)(ghostPnl(cpGhost(x.id, t.id) || t))}</button>`)).join('')}</div>` : '') +
     V.map(([x, v]) => { const on = cpF.open === x.id, ret = (v.eq - COPY_CASH) / COPY_CASH * 100;
       return `<div class="card ${x.on === false ? 'cp-bad' : ''}"><h4 style="cursor:pointer" onclick="UI.cpOpen('${x.id}')"><span>${esc(x.name || shortA(x.addr))} <span class="tag n">${x.src === 'pump' ? 'Pump.fun' : 'Binance'}</span>${x.on === false ? '<span class="tag n amber">paused</span>' : ''}</span><b class="num ${cls(ret)}">${sgP(ret)} ${on ? '▴' : '▾'}</b></h4>
         <div class="small" onclick="UI.cpOpen('${x.id}')">${v.status === 'starting' ? 'Copying starts within about 5 minutes, from their next new trade.' : v.status === 'wiped' ? '<b class="down">This $100 wallet ran out. The copying stopped.</b>' : v.status === 'error' ? '<span class="amber">Could not read this wallet last time, trying again.</span>' : ''} $${v.eq.toFixed(2)} · ${v.open.length} open · ${v.n} closed${v.n ? ` · ${Math.round(v.w / v.n * 100)}% won` : ''} · added by ${esc(canonName(x.by))}</div>
@@ -3683,7 +3721,7 @@ Object.assign(UI, {
   cpDel(tid) { if (!confirm('Delete this logged trade?')) return; Sync.putLog(tid, { ...Sync.copylog[tid], removed: Date.now() }); renderLab(); },
 });
 // ---------------- trading battle: the two of you ----------------
-// Score = profit or loss after fees and funding ÷ the money put in this month ($100 + whatever was added). So adding money never helps your score.
+// Score = profit or loss in the period after fees and funding ÷ the money you had for it: your balance when it started plus what came in during it.
 let btPer = 'month';
 const MIN_N = { week: 3, month: 10 };
 function btPeriod(type, at = Date.now()) {
@@ -3691,16 +3729,16 @@ function btPeriod(type, at = Date.now()) {
   if (type === 'all') return { key: 'all', t0: SEASON0, t1: null, min: 0 };
   return type === 'week' ? { key: new Date(wk).toISOString().slice(0, 10), t0: wk - IST, t1: wk + 7 * 864e5 - IST, min: MIN_N.week } : { key: new Date(mo).toISOString().slice(0, 7), t0: mo - IST, t1: Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1) - IST, min: MIN_N.month };
 }
-function monthsSince(k) { const out = []; let t = SEASON0; const now = istMonth(Date.now()); for (let i = 0; i < 400; i++) { const m = istMonth(t); out.push(m); if (m >= now) break; const d = new Date(m + '-01T00:00:00Z'); t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - IST; } return out; }
+const weekNo = () => Math.round((weekStart(Date.now()) - weekStart(SEASON0)) / 6048e5) + 1;
 function battleRows(type, at = Date.now()) {
   const P = btPeriod(type, at), live = !P.t1 || P.t1 > Date.now(), rows = [];
   const dropOf = (pts) => { let pk = 0, dd = 0; for (const v of pts) { pk = Math.max(pk, v); if (pk > 0) dd = Math.max(dd, (pk - v) / pk); } return Math.min(100, dd * 100); };
   for (const [k, name] of people()) {
     const w = walletOf(k), L = w.done.filter(t => closedAt(t) >= P.t0 && (!P.t1 || closedAt(t) < P.t1)).sort((a, b) => closedAt(a) - closedAt(b)), floating = live ? w.open.reduce((a, t) => a + upnl(t), 0) : 0;
-    const put = type === 'all' ? monthsSince().reduce((a, m) => a + MONTH_CASH + addedIn(k, m), 0) : MONTH_CASH + addedIn(k, istMonth(P.t1 - 1 < Date.now() ? P.t1 - 1 : Math.max(P.t0, Date.now())));
+    const t1 = Math.min(P.t1 || Infinity, Date.now() + 1), start = grants(0, P.t0) + addedBetween(k, 0, P.t0) + w.done.filter(t => closedAt(t) < P.t0).reduce((a, t) => a + t.pnl, 0), came = grants(P.t0, t1) + addedBetween(k, P.t0, t1), put = Math.max(1, start + came);
     const net = L.reduce((a, t) => a + t.pnl, 0); let e = put; const steps = [put, ...L.map(t => e += t.pnl)]; if (floating) steps.push(put + net + floating);
     const gw = L.filter(t => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -L.filter(t => t.pnl < 0).reduce((a, t) => a + t.pnl, 0), won = L.filter(t => t.pnl > 0).length, n = L.length, pnl = net + floating;
-    rows.push({ id: k, name, me: k === meKey(), w, n, put, pnl, ret: pnl / put * 100, ok: n >= P.min, win: n ? won / n * 100 : null, pf: gl > 0 ? gw / gl : gw > 0 ? 99 : null, dd: dropOf(steps), open: live ? w.open.length : 0 });
+    rows.push({ id: k, name, me: k === meKey(), w, n, put, start, came, pnl, ret: pnl / put * 100, ok: n >= P.min, win: n ? won / n * 100 : null, pf: gl > 0 ? gw / gl : gw > 0 ? 99 : null, dd: dropOf(steps), open: live ? w.open.length : 0 });
   }
   rows.sort((a, b) => b.ok - a.ok || b.ret - a.ret); return { P, rows };
 }
@@ -3713,16 +3751,17 @@ const OUT_AT = 1;                                                           // "
 function checkRanOut() { if (!meKey() || (Sync.ok() && Sync.state !== 'live')) return; const w = walletOf('me'), mo = istMonth(Date.now()); if (w.eq < OUT_AT && !w.open.length && w.closed.length && Sync.addTopup({ type: 'out', key: meKey(), name: canonName(settings.userName), month: mo, t: Date.now(), before: +w.eq.toFixed(2) })) { Sync.act(`ran out of money in ${monthName(mo)}`, `out_${meKey()}_${mo}`); alertUser('Your wallet is empty. You can add up to $100 this month in Lab → Battle.', 'bad'); } }
 function addMoney(v) {
   const mo = istMonth(Date.now()), left = ADD_MAX - addedIn('me', mo), amt = Math.min(v, left); if (!meKey()) { toast('Add your name in Settings first'); return; } if (!(amt > 0)) { toast('You already added $100 this month'); return; }
-  const w = walletOf('me'); if (!confirm(`Add $${amt} to your ${monthName(mo)} wallet? You can't take it back, and your score will be measured on $${(w.put + amt).toFixed(0)}.`)) return;
-  Sync.addTopup({ type: 'add', key: meKey(), name: canonName(settings.userName), month: mo, amt, t: Date.now(), before: +w.eq.toFixed(2) }); Sync.act(`added $${amt} to the ${monthName(mo)} wallet (had $${w.eq.toFixed(2)})`, 'add' + Date.now()); toast(`$${amt} added`); st.levelsSig = null; renderLab();
+  const w = walletOf('me'); if (!confirm(`Add $${amt} to your wallet? You can't take it back. Your score is a percentage of your money, so adding more does not raise it by itself.`)) return;
+  Sync.addTopup({ type: 'add', key: meKey(), name: canonName(settings.userName), month: mo, amt, t: Date.now(), before: +w.eq.toFixed(2) }); Sync.act(`added $${amt} to the wallet (had $${w.eq.toFixed(2)})`, 'add' + Date.now()); toast(`$${amt} added`); st.levelsSig = null; renderLab();
 }
 function moneyCard(rows) {
   const mo = istMonth(Date.now()), me = rows.find(r => r.me);
-  const log = Object.values(Sync.topups || {}).filter(x => x && x.t).sort((a, b) => b.t - a.t).slice(0, 30), left = me ? ADD_MAX - me.w.added : 0;
+  const log = Object.values(Sync.topups || {}).filter(x => x && x.t).sort((a, b) => b.t - a.t).slice(0, 30), left = me ? ADD_MAX - addedIn('me', mo) : 0;
   const line = (r) => `<div class="card"><h4><span>${esc(r.name)}${r.me ? ' (you)' : ''}</span><b class="num">$${Math.max(0, r.w.eq).toFixed(2)}</b></h4>
-    <div class="row"><span>Started ${monthName(mo, { month: 'long' })} with</span><b class="num">$${MONTH_CASH}.00</b></div><div class="row"><span>Added this month</span><b class="num">$${r.w.added.toFixed(0)} of $${ADD_MAX}</b></div>
-    <div class="row"><span>Profit or loss this month</span><b class="num ${cls(r.w.eq - r.w.put)}">${sgD(r.w.eq - r.w.put)}</b></div><div class="row"><span>Free to trade</span><b class="num">$${r.w.avail.toFixed(2)}</b></div>
-    <div class="row"><span>Carried from earlier months</span><b class="num ${cls(r.w.carried)}">${sgD(r.w.carried)}</b></div><div class="row"><span>Running total since the start</span><b class="num ${cls(r.w.carried + r.w.eq - r.w.put)}">${sgD(r.w.carried + r.w.eq - r.w.put)}</b></div>
+    <div class="row"><span>$${WEEK_CASH} for each of ${r.w.weekly / WEEK_CASH} week${r.w.weekly > WEEK_CASH ? 's' : ''}</span><b class="num">$${r.w.weekly.toFixed(2)}</b></div><div class="row"><span>Money you added</span><b class="num">$${r.w.added.toFixed(2)}</b></div>
+    <div class="row"><span>Profit or loss from earlier weeks</span><b class="num ${cls(r.w.closed.filter(t => closedAt(t) < weekStart(Date.now())).reduce((a, t) => a + t.pnl, 0))}">${sgD(r.w.closed.filter(t => closedAt(t) < weekStart(Date.now())).reduce((a, t) => a + t.pnl, 0))}</b></div>
+    <div class="row"><span>Closed this week</span><b class="num ${cls(r.w.closed.filter(t => closedAt(t) >= weekStart(Date.now())).reduce((a, t) => a + t.pnl, 0))}">${sgD(r.w.closed.filter(t => closedAt(t) >= weekStart(Date.now())).reduce((a, t) => a + t.pnl, 0))}</b></div><div class="row"><span>Open trades right now</span><b class="num ${cls(r.w.eq - r.w.cash)}">${sgD(r.w.eq - r.w.cash)}</b></div>
+    <div class="row" style="border-top:1px solid var(--line);padding-top:6px"><span><b style="color:var(--text)">Wallet</b></span><b class="num">$${r.w.eq.toFixed(2)}</b></div><div class="row"><span>Free to trade</span><b class="num">$${r.w.avail.toFixed(2)}</b></div>
     ${r.me ? (left > 0 ? `<div class="small" style="margin:8px 0 5px">Add money (up to $${left} more this month)</div><div class="chips">${[...new Set([25, 50, 100].filter(v => v < left).concat(left))].map(v => `<button onclick="UI.addMoney(${v})">+ $${v}</button>`).join('')}</div>` : '<div class="small" style="margin-top:6px">You have used all $100 of extra money this month.</div>') : ''}</div>`;
   return rows.slice().sort((a, b) => b.me - a.me).map(line).join('') + `<div class="card"><h4>Money log</h4>${log.map(x => `<div class="row"><span>${new Date(x.t).toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${esc(canonName(x.name))}</span><b>${x.type === 'out' ? '<span class="down">ran out of money</span>' : `added $${(+x.amt).toFixed(0)} <span class="muted">· had $${(+x.before || 0).toFixed(2)}</span>`}</b></div>`).join('') || '<div class="small">Nobody has added money or run out yet.</div>'}</div>`;
 }
@@ -3742,10 +3781,10 @@ function renderBattle(body) {
     `<div class="small" style="display:flex;justify-content:space-between"><span>${P.t1 ? `Ends in <b>${leftTxt(P.t1)}</b>, then a new ${btPer} starts` : 'Since 20 December 2026'}</span><span>${Sync.state === 'live' ? 'live' : 'sync ' + esc(Sync.state)}</span></div>` +
     rows.map(r => { const p = r.ok ? pos++ : -1, need = P.min - r.n;
       return `<div class="bt-row ${r.me ? 'me' : ''} ${p === 0 ? 'first' : ''} ${r.ok ? '' : 'wait'}"><div class="bt-pos">${p >= 0 ? medal[p] || p + 1 : '–'}</div><div class="bt-name">${esc(r.name)}${r.me ? '<span class="tag n">you</span>' : ''}</div><div class="bt-ret num ${cls(r.ret)}">${sgP(r.ret)}</div>
-        <div class="bt-st"><span>${sgD(r.pnl)} on <b>$${r.put.toFixed(0)}</b></span><span>wallet <b>$${Math.max(0, r.w.eq).toFixed(2)}</b></span><span><b>${r.n}</b> trades${r.win != null ? ` · <b>${Math.round(r.win)}%</b> won` : ''}</span>${r.open ? `<span><b>${r.open}</b> open</span>` : ''}${need > 0 ? `<span class="amber">${need} more closed trade${need > 1 ? 's' : ''} to qualify</span>` : ''}</div></div>`; }).join('') +
+        <div class="bt-st"><span>${sgD(r.pnl)} on <b>$${r.put.toFixed(2)}</b></span><span>wallet <b>$${Math.max(0, r.w.eq).toFixed(2)}</b></span><span><b>${r.n}</b> trades${r.win != null ? ` · <b>${Math.round(r.win)}%</b> won` : ''}</span>${r.open ? `<span><b>${r.open}</b> open</span>` : ''}${need > 0 ? `<span class="amber">${need} more closed trade${need > 1 ? 's' : ''} to qualify</span>` : ''}</div></div>`; }).join('') +
     (me && fr2.length ? fr2.map(f => `<div class="card"><h4>Head to head</h4><div class="vs"><div><div class="n">${esc(me.name)}</div><div class="r num ${cls(me.ret)}">${sgP(me.ret)}</div></div><div class="x">vs</div><div><div class="n">${esc(f.name)}</div><div class="r num ${cls(f.ret)}">${sgP(f.ret)}</div></div></div>
       ${[['Trades', r => r.n], ['Won', r => r.win != null ? Math.round(r.win) + '%' : '--'], ['$ won for each $1 lost', r => r.pf == null ? '--' : r.pf >= 99 ? 'no losses' : '$' + r.pf.toFixed(2)], ['Biggest fall', r => r.dd.toFixed(1) + '%']].map(([l, g]) => `<div class="row"><b>${g(me)}</b><span class="muted" style="flex:1;text-align:center">${l}</span><b>${g(f)}</b></div>`).join('')}</div>`).join('') : '') +
-    `<details class="card small"><summary style="cursor:pointer;font-weight:700;color:var(--text)">Rules</summary><ul style="margin:8px 0 0 16px;display:flex;flex-direction:column;gap:5px"><li>Paper money only. Each of you starts every month with a fresh $100.</li><li>You can add up to $100 more in a month, all at once or in parts. Every top-up is in the Money log.</li><li>Score = profit or loss after fees ÷ the money you put in that month. Adding money makes the base bigger, so it never improves your score by itself.</li><li>Last month's profit or loss is not mixed into the new $100. It is carried in your running total under Money.</li><li>A trade counts in the week and month it closes. Open trades count live, until the period ends.</li><li>You need ${MIN_N.week} closed trades to win a week and ${MIN_N.month} to win a month.</li><li>Weeks start Monday 12 AM, months on the 1st, Indian time.</li><li>A trade belongs to whoever opened it. Your phone and PC count as one person.</li><li>Trades placed before 20 December 2026, 1:40 AM used the old $500 wallet and don't count here.</li></ul></details>`;
+    `<details class="card small"><summary style="cursor:pointer;font-weight:700;color:var(--text)">Rules</summary><ul style="margin:8px 0 0 16px;display:flex;flex-direction:column;gap:5px"><li>Paper money only. Each of you gets $100 when a new week starts. Your whole balance is carried forward, with every profit and loss. Nothing is reset, also not at the end of a month.</li><li>You can add up to $100 more in a month, all at once or in parts. Every top-up is in the Money log.</li><li>Score = profit or loss after fees ÷ the money you had for that week or month (your balance at the start plus what came in). So a bigger wallet does not win by itself.</li><li>Leverage can't be higher than what Binance or Pump.fun allows for that coin. Older trades above the limit were counted again at the real limit.</li><li>A trade counts in the week and month it closes. Open trades count live, until the period ends.</li><li>You need ${MIN_N.week} closed trades to win a week and ${MIN_N.month} to win a month.</li><li>Weeks start Monday 12 AM, months on the 1st, Indian time.</li><li>A trade belongs to whoever opened it. Your phone and PC count as one person.</li><li>Trades placed before 20 December 2026, 1:40 AM used the old $500 wallet and don't count here.</li></ul></details>`;
 }
 let evSeen = +(localStorage.getItem('ps_ev') || 0), sigBadge = 0;
 async function pollEvents() {
@@ -3907,12 +3946,14 @@ Object.assign(UI, {
     $('rpPlayBtn').textContent = '❚❚ Pause';
     rp.timer = setInterval(() => { if (rp.i >= rp.bars.length) { stopReplay(); $('rpPlayBtn').textContent = '▶ Play'; return; } UI.rpStep(1); }, Math.max(80, rp.speed * 1000));
   },
+  ownLev() {
+    const s = ui.coin.slice(3), v = parseInt(prompt(`Open ${s} on Binance, tap the leverage number and type the highest it allows (1 to 150):`, maxLev()), 10); if (!(v >= 1 && v <= 150)) return;
+    const o = bnOwnLev(); o[s] = v; save('ps_ownlev', o); const m = st.meta[ui.coin]; if (m) { m.maxLeverage = v; m.mmr = BN_MMR[v] || Math.min(0.5, 0.5 / v); } st.levelsSig = null; renderTicket(); toast(`${s}: max ${v}×`);
+  },
   toggleMarks() { ui.ind.fills = ui.ind.fills === false; save(LS.ui, ui); st.fillSig = null; drawFills(); placeMarks(); const i = document.querySelector('input[data-ind="fills"]'); if (i) i.checked = ui.ind.fills; },
   ghostOff() { st.ghost = null; st.levelsSig = null; renderLevels(); },
   cpChart(tr, id) {
-    const x = cpList().find(y => y.id === tr), v = x && cpView(x), t = v && [...v.open, ...v.closed].find(y => String(y.id) === String(id)); if (!t) { toast('That trade is no longer in the list'); return; }
-    if (!isBN(t.coin) && !st.meta[t.coin]) { toast(`${dispCoin(t.coin)} has no chart in this app`); return; }
-    showGhost({ id: 'c' + t.id, name: `Copy of ${x.name || shortA(x.addr)}`, coin: t.coin, dir: t.dir, lev: t.lev, entry: t.entry, qty: t.qty || t.margin * t.lev / t.entry, openT: t.openT, last: t.last, upnl: t.upnl, closeT: t.closeT && t.exit ? t.closeT : null, exit: t.exit, pnl: t.pnl, theirs: t.their && t.their.entry });
+    const g = cpGhost(tr, id); if (!g) { toast('That trade is no longer in the list'); return; } if (!isBN(g.coin) && !st.meta[g.coin]) { toast(`${dispCoin(g.coin)} has no chart in this app`); return; } showGhost(g);
   },
   botChart(acct, id) {
     const c = st.tvData && st.tvData[acct], o = c && c.P.find(y => y.id === id), t = o || (c && c.T.find(y => y.id === id)); if (!t) return; const s = t.tr || {}, R = Math.abs(t.entry - t.stop), at = (k) => t.entry + t.dir * k * R;
@@ -4243,7 +4284,7 @@ async function boot() {
   await loadMeta();
   setCoin(ui.coin, true);
   applyWake();
-  Sync.connect(); refreshBrainChip();
+  Sync.fixOld(); Sync.connect(); refreshBrainChip();
   renderJournal(); pollEvents();
   if (matchMedia('(min-width:900px) and (min-height:541px)').matches) UI.nav('radar');
 }
