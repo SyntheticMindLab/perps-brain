@@ -956,24 +956,53 @@ function ensureAccounts() {
 const COMBO = new Map(), REG = new Map();
 const comboKey = (s) => `${s.setup}|${s.tf}|${s.kind}`;
 const AISTAT = {};   // verdict → { n, sum, w } over finished research trades
+// Trades on the same day mostly win or lose together (one market move), and BTC on Pump.fun and BTC on Binance are one trade, not two.
+// So evidence is judged per day, and twins count once. Without this, a lucky week looks like proof.
+const SEEN = new Set(), twinKey = (r) => `${String(r.coin).replace(/^BN:|^xyz:/, '').replace(/USD[TC]$/, '').replace(/^(1000|k)(?=[A-Z])/, '')}|${r.tf}|${r.setup}|${r.dir}|${r.t}`;
+const addDay = (o, day, n, sum) => { const d = (o.days = o.days || {})[day] || (o.days[day] = [0, 0]); d[0] += n; d[1] += sum; };
+const PROOF = { n: 100, days: 20 };
+function dayProof(o) { // average with a range worked out from whole days; first and second half must both make money
+  const D = Object.entries(o.days || {}).sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]), n = D.reduce((s, d) => s + d[0], 0), k = D.length; if (!n) return { n: 0, days: 0, mean: 0, lo: null, hi: null, halves: false };
+  const m = D.reduce((s, d) => s + d[1], 0) / n, se = k > 1 ? Math.sqrt(k / (k - 1) * D.reduce((s, d) => s + (d[1] - m * d[0]) ** 2, 0)) / n : Infinity, h = k >> 1, sm = (a) => a.reduce((s, d) => s + d[1], 0);
+  return { n, days: k, mean: m, lo: k > 1 ? m - 2.1 * se : null, hi: k > 1 ? m + 2.1 * se : null, halves: k > 1 && sm(D.slice(0, h)) > 0 && sm(D.slice(h)) > 0 };
+}
+function proofOf(o, rnd) { // what is still missing before real money makes sense
+  const p = dayProof(o), miss = [];
+  if (p.n < PROOF.n) miss.push(`${p.n} of ${PROOF.n} trades`); if (p.days < PROOF.days) miss.push(`${p.days} of ${PROOF.days} days`);
+  if (!(p.mean > 0)) miss.push('loses money after fees'); else if (!(p.lo > 0)) miss.push('could still be luck'); if (p.mean > 0 && !p.halves) miss.push('did not win in both halves of the test');
+  if (rnd && rnd.n >= 30 && p.mean <= rnd.mean) miss.push('no better than random entries');
+  return { ...p, ok: !miss.length, miss };
+}
 function addRecordStats(r) {
+  const tk = twinKey(r); if (SEEN.has(tk)) return; SEEN.add(tk);
   if (r.ai && r.ai.v) for (const key of [r.ai.v, r.ai.v + (r.ai.c >= 70 ? '_hi' : '_lo')]) { const a = AISTAT[key] || (AISTAT[key] = { n: 0, sum: 0, w: 0 }); a.n++; a.sum += r.res.std; if (r.res.std > 0) a.w++; }
   else { const a = AISTAT.none || (AISTAT.none = { n: 0, sum: 0, w: 0 }); a.n++; a.sum += r.res.std; if (r.res.std > 0) a.w++; }
   const k = `${r.setup}|${r.tf}|${r.kind}`;
   let c = COMBO.get(k); if (!c) COMBO.set(k, c = { key: k, setup: r.setup, tf: r.tf, kind: r.kind, n: 0, sum: 0, sum2: 0, w: 0, recent: [], v: {} });
-  const x = r.res.std; c.n++; c.sum += x; c.sum2 += x * x; if (x > 0) c.w++; c.recent.push(x); if (c.recent.length > 50) c.recent.shift();
+  const x = r.res.std; c.n++; c.sum += x; c.sum2 += x * x; if (x > 0) c.w++; c.recent.push(x); if (c.recent.length > 50) c.recent.shift(); addDay(c, istDay(r.t), 1, x);
   for (const rule of RULES) { if (r.res[rule] == null) continue; const v = c.v[rule] || (c.v[rule] = { n: 0, sum: 0, w: 0, recent: [] }); v.n++; v.sum += r.res[rule]; if (r.res[rule] > 0) v.w++; v.recent.push(r.res[rule]); if (v.recent.length > 100) v.recent.shift(); }
   const rk = `${k}|${r.reg.trend}|${r.reg.vol}|${r.reg.session}`;
   const g = REG.get(rk) || { n: 0, sum: 0 }; g.n++; g.sum += x; REG.set(rk, g);
 }
 function comboStatus(c) {
   if (!c || c.n < 30) return { status: 'WAIT', mult: 0.5, mean: c ? c.sum / Math.max(1, c.n) : 0, n: c ? c.n : 0, win: c && c.n ? +(c.w / c.n).toFixed(3) : null };
-  const m = c.sum / c.n, sd = Math.sqrt(Math.max(1e-9, c.sum2 / c.n - m * m)), lo = m - 1.64 * sd / Math.sqrt(c.n), rec = mean(c.recent);
+  const m = c.sum / c.n, sd = Math.sqrt(Math.max(1e-9, c.sum2 / c.n - m * m)), lo = Math.min(m - 1.64 * sd / Math.sqrt(c.n), dayProof(c).lo ?? -1), rec = mean(c.recent);
   const win = +(c.w / c.n).toFixed(3);
   if (m > 0 && rec > 0) return { status: 'ON', mult: lo > 0 ? 1.25 : 1, mean: m, n: c.n, recent: rec, lo, win };
   if (m > 0 || rec > 0) return { status: 'THIN', mult: 0.5, mean: m, n: c.n, recent: rec, lo, win };
   return { status: 'OFF', mult: 0, mean: m, n: c.n, recent: rec, lo, win };
 }
+// Quick losers finish before slow winners. Counting only finished trades makes the newest days look worse than they are, so unfinished ones count at the current price.
+let _od = { t: 0, m: new Map() };
+function openDays() {
+  if (Date.now() - _od.t < 60000) return _od.m; const out = new Map(), seen = new Set();
+  for (const res of ST.trackers) { const s = res.meta, tr = res.trackers[0], k = twinKey(s); if (SEEN.has(k) || seen.has(k)) continue; let v = null;
+    if (tr.done) v = trR(tr); else { const px0 = lastPx(tr.coin); if (px0) v = trR({ ...tr, fills: [...tr.fills, { frac: tr.left, px: px0, maker: false }] }); }
+    if (v == null || !isFinite(v)) continue; seen.add(k); const key = `${s.setup}|${s.tf}|${s.kind}`; if (!out.has(key)) out.set(key, {}); addDay(out.get(key), istDay(s.t), 1, v); }
+  _od = { t: Date.now(), m: out }; return out;
+}
+const withOpen = (c) => { const o = openDays().get(c.key); if (!o) return c; const x = { days: {} }; for (const q of [c, o]) for (const [d, v] of Object.entries(q.days || {})) addDay(x, d, v[0], v[1]); return x; };
+const comboProof = (c) => { if (!c) return { n: 0, days: 0, ok: false, miss: ['no finished trades yet'] }; const b = c.setup === BASELINE_SETUP ? null : COMBO.get(`${BASELINE_SETUP}|${c.tf}|${c.kind}`); return proofOf(withOpen(c), b && dayProof(withOpen(b))); };
 function comboEdgeFeat(c) { // shrunk mean R, so a few lucky trades don't count much
   if (!c) return 0; const m = c.sum / (c.n + 20); return clamp(m / 0.4, -1, 1);
 }
@@ -1072,6 +1101,7 @@ function trTf(tr, bars, S, ci, ctx) { // indicator exits on a closed candle of t
 // ---------- accounts: sizing, positions, money ----------
 function equityOf(a) { let u = 0; for (const p of a.positions) { const m = M.get(p.coin), last = m && m.cur1m ? m.cur1m.close : p.entry; u += p.left * p.coins * p.dir * (last - p.entry) + p.realised; } return a.cash + u; }
 function marginUsed(a) { return a.positions.reduce((s, p) => s + p.margin * p.left, 0); }
+const riskLeft = (p) => p.dir * (p.entry - p.tr.stop) > p.entry * 1e-9 ? p.riskUsd * p.left : 0;   // money still at risk (0 once the stop sits at the entry price or better)
 function levCapForLiq(sd, maxLev) { return Math.max(1, Math.floor(1 / (2 * sd + 1 / (2 * maxLev)))); } // liquidation ≥ 2× stop distance away
 const TIERS = [{ min: 90, name: 'Max', risk: 4, lev: [25, 40] }, { min: 75, name: 'High', risk: 2, lev: [10, 20] }, { min: 60, name: 'Medium', risk: 1, lev: [5, 10] }, { min: 0, name: 'Low', risk: 0.5, lev: [3, 5] }];
 const tierOf = (score) => TIERS.find(t => score >= t.min);
@@ -1115,13 +1145,14 @@ function sizeFor(a, s, m, entry) {
     if (!cfg.noPauses && eq <= a.dayEq * (1 - B.dailyLossPct / 100)) return { skip: `daily loss limit −${B.dailyLossPct}%` };
     if (a.positions.length >= B.maxOpen) return { skip: 'max open positions' };
     tier = tierOf(score); riskUsd = eq * tier.risk / 100 * mult;
-    const sameSide = a.positions.filter(p => p.kind === s.kind && p.dir === s.dir).reduce((x, p) => x + p.riskUsd * p.left, 0);
+    const sameSide = a.positions.filter(p => p.kind === s.kind && p.dir === s.dir).reduce((x, p) => x + riskLeft(p), 0);
     if (sameSide + riskUsd > eq * B.sameSideRiskPct / 100) return { skip: 'too much risk already on this side' };
     lev = Math.min(tier.lev[0], maxLev, liqCap); tier = { ...tier, explore, mult };
   }
   let notional = riskUsd / (sd + f.taker + f.taker);
   const budget = Math.max(0, free) * (a.id === 'aggressive' ? 0.95 : 0.9);
   const maxLevAllowed = a.id === 'aggressive' ? maxLev : Math.min(maxLev, liqCap, tier ? tier.lev[1] : maxLev);
+  if (a.id === 'flat') while (notional / lev > eq * 0.05 && lev < maxLevAllowed) lev++;   // the risk stays 1%; only the locked margin gets smaller, so more signals can be tested
   while (notional / lev > budget && lev < maxLevAllowed) lev++;
   if (a.id !== 'aggressive' && tier) lev = Math.max(lev, Math.min(tier.lev[0], maxLevAllowed));
   if (notional / lev > budget) { if (a.id === 'aggressive' && budget > 1) notional = budget * lev; else return { skip: 'not enough free margin' }; }
@@ -1139,16 +1170,16 @@ function sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev) {
   if (ok < Math.min(5, total - 1)) return { skip: `confluence ${ok}/${total} (research needs 5 of 7)` };
   if (s.checks.some(c => c.startsWith('✗') && /AGAINST/.test(c))) return { skip: 'higher timeframe against (research: no trade on conflict)' };
   const c = COMBO.get(comboKey(s));
-  if (c && c.n >= 100) { const mu = c.sum / c.n, sdv = Math.sqrt(Math.max(1e-9, c.sum2 / c.n - mu * mu)); if (mu + 1.96 * sdv / Math.sqrt(c.n) < 0) return { skip: 'setup proven to lose after 100+ trades' }; }
+  if (c && c.n >= 100) { const q = dayProof(withOpen(c)); if (q.hi != null && q.hi < 0) return { skip: 'setup proven to lose after 100+ trades' }; }
   if (cfg.noPauses) a.pausedUntil = 0;
   if (!cfg.noPauses && now() < (a.pausedUntil || 0)) return { skip: 'drawdown pause' };
   const dd = (a.peak - eq) / a.peak;
   if (!cfg.noPauses && dd >= R.ddPausePct / 100) { a.pausedUntil = now() + 3 * DAY; a.peak = eq; note('Risk', `Research account fell ${R.ddPausePct}% from its peak — paused 3 days (research rule).`); return { skip: 'drawdown pause' }; }
   if (!cfg.noPauses && eq <= a.dayEq * (1 - R.dailyLossPct / 100)) return { skip: `daily loss limit −${R.dailyLossPct}%` };
   if (!cfg.noPauses && eq <= (a.weekEq || a.start) * (1 - R.weeklyLossPct / 100)) return { skip: `weekly loss limit −${R.weeklyLossPct}%` };
-  if (a.positions.length >= R.maxOpen) return { skip: 'max open positions' };
+  if (a.positions.filter(p => riskLeft(p) > 0).length >= R.maxOpen || a.positions.length >= 2 * R.maxOpen) return { skip: 'max open positions' };
   let riskUsd = eq * R.riskPct / 100 * (dd >= R.ddHalvePct / 100 ? 0.5 : 1);
-  const open = a.positions.reduce((x, p) => x + p.riskUsd * p.left, 0);
+  const open = a.positions.reduce((x, p) => x + riskLeft(p), 0);
   if (open + riskUsd > eq * R.maxOpenRiskPct / 100) return { skip: `total open risk above ${R.maxOpenRiskPct}%` };
   const notional = riskUsd / (sd + 2 * f.taker);
   // liquidation must sit at least 2× the stop distance away → leverage ≤ ~1/(2·stop%) and never above the research cap
@@ -1166,9 +1197,9 @@ function openPosition(a, s, m, entry, fillT) {
   const tr = newTracker(s, rule, entry, fillT);
   const p = { id: uid(), acct: a.id, sig: s.id, coin: s.coin, venue: m.venue || 'pump', kind: s.kind, tf: s.tf, style: s.style, setup: s.setup, grade: s.grade, dir: s.dir, score: a.id === 'challenger' ? s.scoreC : s.score,
     tier: z.tier ? z.tier.name + (z.tier.explore ? ' (explore)' : '') : null, entry, stop: s.stop, riskUsd: z.riskUsd, notional: z.notional, coins: z.notional / entry, lev: z.lev, margin: z.margin, liq: z.liq,
-    openT: fillT, tr, left: 1, realised: 0, fundingUsd: 0, reason: s.reason, exitRule: rule };
+    openT: Math.min(fillT, now()), tr, left: 1, realised: 0, fundingUsd: 0, reason: s.reason, exitRule: rule };
   // opening conditions are frozen here and never rewritten, so any trade can be re-checked later
-  p.plan = { equity: +equityOf(a).toFixed(2), riskUsd: +(p.coins * Math.abs(entry - s.stop)).toFixed(4), riskPct: +(p.coins * Math.abs(entry - s.stop) / equityOf(a) * 100).toFixed(3), stop: s.stop, tp1: s.tp1, tp2: s.tp2, lev: z.lev, margin: z.margin, slipUsd: +(p.coins * Math.abs(entry - (entry / (1 + s.dir * (cfg.slippagePct[s.kind] || 0.03) / 100)))).toFixed(4) };
+  p.plan = { equity: +equityOf(a).toFixed(2), riskUsd: +(p.coins * Math.abs(entry - s.stop)).toFixed(4), riskPct: +(p.coins * Math.abs(entry - s.stop) / equityOf(a) * 100).toFixed(3), stop: s.stop, tp1: s.tp1, tp2: s.tp2, lev: z.lev, margin: z.margin, sigPx: s.sigPx, lateMin: s.lateMin, slipUsd: +(p.coins * Math.abs(entry - (entry / (1 + s.dir * (cfg.slippagePct[s.kind] || 0.03) / 100)))).toFixed(4) };
   a.positions.push(p);
   return { pos: p.id, risk: +z.riskUsd.toFixed(2), lev: z.lev, rule };
 }
@@ -1239,7 +1270,7 @@ function makeSignal(m, tf, raw, bars, S, ci, ctx) {
   s.score = scoreWith(learn.weights.champ, s.x);
   s.scoreC = learn.weights.chal ? scoreWith(learn.weights.chal, s.x) : null;
   const cs = comboStatus(COMBO.get(comboKey(s)));
-  s.combo = { status: cs.status, n: cs.n, mean: +(cs.mean || 0).toFixed(3), win: cs.win };
+  const pf = comboProof(COMBO.get(comboKey(s))); s.combo = { status: cs.status, n: cs.n, mean: +(cs.mean || 0).toFixed(3), win: cs.win, days: pf.days, ok: pf.ok, miss: pf.miss };
   s.exitRule = exitFor(s); s.tier = tierOf(s.score).name;
   s.why = topReasons(learn.weights.champ, s.x);
   s.reason = `Score ${s.score}: ${s.grade}-grade ${s.setup} on ${TF_LABEL[tf]} (${s.style}). ${s.why.join(', ')}. Setup record: ${cs.n} trades, ${pr(cs.mean || 0)} avg (${cs.status}). Exit: ${RULE_LABEL[s.exitRule]}.`;
@@ -1251,14 +1282,16 @@ function tryFill(s, m) {
   const arr = m.bars['1m'] || []; let b = null;
   for (let k = arr.length - 1; k >= 0 && arr[k].timestamp >= s.t; k--) b = arr[k];
   if (!b) { if (now() - s.t > 5 * MIN) { s.status = 'void'; s.voidWhy = 'no trades after signal'; counters.voided++; } return false; }
-  const slip = (cfg.slippagePct[s.kind] || 0.03) / 100, entry = b.open * (1 + s.dir * slip);
+  // The server looks every few minutes, so the first price after the signal is already gone when it (or you) can act. Fill at the newest price instead.
+  const seen = arr[arr.length - 1], slip = (cfg.slippagePct[s.kind] || 0.03) / 100, entry = seen.close * (1 + s.dir * slip), fillT = seen.timestamp + MIN;
+  s.sigPx = b.open; s.lateMin = Math.max(0, Math.round((Math.min(now(), fillT) - s.t) / MIN));
   if (s.dir * (entry - s.stop) <= 0 || Math.abs(entry - s.stop) / entry < 0.0003) { s.status = 'void'; s.voidWhy = 'price already past stop'; counters.voided++; return false; }
-  s.status = 'filled'; s.entry = entry; s.fillT = b.timestamp; s.R = Math.abs(entry - s.stop); counters.filled++;
+  s.status = 'filled'; s.entry = entry; s.fillT = fillT; s.R = Math.abs(entry - s.stop); counters.filled++;
   s.tp1 = entry + s.dir * 1.5 * s.R; s.tp2 = entry + s.dir * 3 * s.R;
-  const res = { sig: s.id, trackers: RULES.map(rule => newTracker(s, rule, entry, b.timestamp)), meta: s };
+  const res = { sig: s.id, trackers: RULES.map(rule => newTracker(s, rule, entry, fillT)), meta: s };
   ST.trackers.push(res);
   s.taken = {};
-  for (const a of Object.values(ST.accounts)) s.taken[a.id] = openPosition(a, s, m, entry, b.timestamp);
+  for (const a of Object.values(ST.accounts)) s.taken[a.id] = openPosition(a, s, m, entry, fillT);
   events.push({ type: 'signal', s });
   return true;
 }
@@ -1268,6 +1301,7 @@ function onTrackersDone(res) {
   const std = res.trackers[0];
   const r = { id: s.id, t: s.t, coin: s.coin, venue: s.venue || 'pump', kind: s.kind, tf: s.tf, style: s.style, setup: s.setup, grade: s.grade, dir: s.dir, htf: s.htf, reg: s.reg, x: s.x, score: s.score,
     res: out, mfe: +std.maxFav.toFixed(2), mae: +std.minFav.toFixed(2), closeT: Math.max(...res.trackers.map(x => x.exitT || 0)) };
+  if (s.sigPx) { r.late = s.lateMin; r.lateR = +((s.entry - s.sigPx) * s.dir / s.R).toFixed(3); }
   r.feeR = +(2 * fees(s.coin).taker * s.entry / s.R).toFixed(3);
   const av = (ST.aiv && ST.aiv[s.id]) || (SIGS.find(x => x.id === s.id) || {}).ai; if (av && av.v) r.ai = { v: av.v, c: av.c }; if (ST.aiv) delete ST.aiv[s.id];
   const fs0 = feeStats[s.style] || (feeStats[s.style] = { n: 0, sum: 0 }); fs0.n++; fs0.sum += r.feeR;
@@ -1322,6 +1356,7 @@ async function catchUpTrades(deadline) {
     ST.trackers = ST.trackers.filter(r => !gone(r.meta.coin, r.meta.fillT)); }
   for (const a of Object.values(ST.accounts)) a.closed.sort((x, y) => y.closeT - x.closeT);
 }
+const holdMax = (tf) => 30 * IV_MS[tf] + 2 * DAY;   // 5m: about 2 days · 1h: 3 days · 4h: 7 days · 1d: 32 days. After that the idea behind the trade is old.
 function processCoin(m) {
   const arr = m.bars['1m'] || [], nowT = now(), wait = BACK_WAIT.has(m.coin);
   // 1) price exits on closed 1m candles: research trackers + every account's positions
@@ -1329,7 +1364,7 @@ function processCoin(m) {
   for (const res of resList) {
     for (const tr of res.trackers) { if (tr.done) continue; for (const b of arr) { if (b.timestamp < tr.checkedTo || b.timestamp + MIN > nowT) continue; tr.checkedTo = b.timestamp + MIN; tr1m(tr, b); if (tr.done) break; } }
     if (res.trackers.every(t => t.done)) { ST.trackers = ST.trackers.filter(x => x !== res); onTrackersDone(res); }
-    else if (nowT - res.meta.fillT > 30 * IV_MS[res.meta.tf] + 2 * DAY) { for (const tr of res.trackers) if (!tr.done) trFill(tr, tr.left, m.cur1m ? m.cur1m.close : tr.entry, false, 'Expired', nowT); ST.trackers = ST.trackers.filter(x => x !== res); onTrackersDone(res); }
+    else if (nowT - res.meta.fillT > holdMax(res.meta.tf)) { for (const tr of res.trackers) if (!tr.done) trFill(tr, tr.left, m.cur1m ? m.cur1m.close : tr.entry, false, 'Expired', nowT); ST.trackers = ST.trackers.filter(x => x !== res); onTrackersDone(res); }
   }
   if (!wait) for (const a of Object.values(ST.accounts)) for (const p of a.positions.filter(p => p.coin === m.coin)) {
     const tr = p.tr;
@@ -1339,6 +1374,7 @@ function processCoin(m) {
       if (liqHit) { tr.checkedTo = b.timestamp + MIN; p.liquidated = true; trFill(tr, tr.left, p.liq, false, 'LIQUIDATED', b.timestamp + MIN); break; }
       tr.checkedTo = b.timestamp + MIN; tr1m(tr, b); if (tr.done) break;
     }
+    if (!tr.done && nowT - p.openT > holdMax(p.tf) && m.cur1m && !marketClosed(p.kind, p.coin, nowT)) trFill(tr, tr.left, m.cur1m.close, false, 'Time limit', nowT);
     settle(a, p, tr.exitT || nowT);
   }
   // 2) timeframe closes: indicator exits + new signals
@@ -1391,7 +1427,7 @@ async function eachRecord(prefix, days, fn) {
 }
 async function readRecords(days) { const out = []; await eachRecord('learn', days, r => out.push(r)); return out.sort((a, b) => a.t - b.t); }
 async function rebuildStats() {
-  COMBO.clear(); REG.clear(); for (const k in AISTAT) delete AISTAT[k]; let n = 0;
+  COMBO.clear(); REG.clear(); SEEN.clear(); for (const k in AISTAT) delete AISTAT[k]; let n = 0;
   await eachRecord('rec', 60, r => { n++; addRecordStats(r); if (r.feeR != null) { const f = feeStats[r.style] || (feeStats[r.style] = { n: 0, sum: 0 }); f.n++; f.sum += r.feeR; } });
   researchCount = n; log(`Edge stats rebuilt from ${n} research records`);
   // housekeeping: drop record files older than 90 days and replays older than 60
@@ -1583,7 +1619,7 @@ function labJson() {
   const combos = [...COMBO.values()].map(c => {
     const cs = comboStatus(c), ex = learn.exitChoice[c.key];
     const variants = {}; for (const r of RULES) if (c.v[r] && c.v[r].n) variants[r] = { n: c.v[r].n, avg: +(c.v[r].sum / c.v[r].n).toFixed(3), win: +(c.v[r].w / c.v[r].n).toFixed(3) };
-    return { key: c.key, setup: c.setup, tf: c.tf, style: STYLE[c.tf], kind: c.kind, n: c.n, win: c.w / c.n, avg: c.sum / c.n, recent: mean(c.recent), status: cs.status, mult: cs.mult, exit: ex ? ex.rule : exitFor({ setup: c.setup, tf: c.tf, kind: c.kind, style: STYLE[c.tf] }), learnedExit: !!ex, variants };
+    return { key: c.key, setup: c.setup, tf: c.tf, style: STYLE[c.tf], kind: c.kind, n: c.n, win: c.w / c.n, avg: c.sum / c.n, recent: mean(c.recent), status: cs.status, mult: cs.mult, exit: ex ? ex.rule : exitFor({ setup: c.setup, tf: c.tf, kind: c.kind, style: STYLE[c.tf] }), learnedExit: !!ex, variants, proof: (({ days, lo, hi, ok, miss }) => ({ days, lo: lo == null ? null : +lo.toFixed(3), hi: hi == null ? null : +hi.toFixed(3), ok, miss }))(comboProof(c)) };
   }).sort((a, b) => b.avg - a.avg);
   const bySetup = {}, byStyle = {}, byKind = {};
   for (const c of combos) for (const [map, k] of [[bySetup, c.setup], [byStyle, c.style], [byKind, c.kind]]) { const x = map[k] || (map[k] = { n: 0, sum: 0, w: 0 }); x.n += c.n; x.sum += c.avg * c.n; x.w += c.win * c.n; }
@@ -1597,18 +1633,18 @@ function familyStats() {
   const F = {};
   for (const c of COMBO.values()) {
     const fam = famOf(c.setup);
-    for (const key of [fam, fam + '|' + STYLE[c.tf], fam + '|' + c.kind]) { const x = F[key] || (F[key] = { n: 0, sum: 0, sum2: 0, w: 0 }); x.n += c.n; x.sum += c.sum; x.sum2 += c.sum2; x.w += c.w; }
+    for (const key of [fam, fam + '|' + STYLE[c.tf], fam + '|' + c.kind]) { const x = F[key] || (F[key] = { n: 0, sum: 0, sum2: 0, w: 0 }); x.n += c.n; x.sum += c.sum; x.sum2 += c.sum2; x.w += c.w; for (const [d, v] of Object.entries(withOpen(c).days || {})) addDay(x, d, v[0], v[1]); }
   }
   const out = {};
   for (const [k, x] of Object.entries(F)) {
-    const mu = x.n ? x.sum / x.n : 0, sd = x.n > 1 ? Math.sqrt(Math.max(0, x.sum2 / x.n - mu * mu)) : 0, h = x.n ? 1.96 * sd / Math.sqrt(x.n) : 0;
-    out[k] = { n: x.n, avg: +mu.toFixed(3), win: x.n ? +(x.w / x.n).toFixed(3) : null, lo: +(mu - h).toFixed(3), hi: +(mu + h).toFixed(3) };
+    const q = dayProof(x), mu = q.mean;
+    out[k] = { n: x.n, avg: +mu.toFixed(3), win: x.n ? +(x.w / x.n).toFixed(3) : null, days: q.days, halves: q.halves, lo: q.lo == null ? null : +q.lo.toFixed(3), hi: q.hi == null ? null : +q.hi.toFixed(3) };
   }
   const base = out.baseline;
   for (const [k, o] of Object.entries(out)) {
     const b = k.includes('|') ? out['baseline|' + k.split('|')[1]] : base;
     o.vsRandom = b && b.n >= 30 ? +(o.avg - b.avg).toFixed(3) : null;
-    o.verdict = o.n < 100 ? 'not enough trades yet' : o.lo > 0 ? (o.vsRandom == null || o.vsRandom > 0 ? 'PROFITABLE (proven)' : 'positive, but no better than random') : o.hi < 0 ? 'LOSING (proven)' : 'unclear — keep testing';
+    o.verdict = o.n < PROOF.n ? 'not enough trades yet' : o.hi != null && o.hi < 0 ? (o.days < PROOF.days ? `LOSING so far (${o.days} of ${PROOF.days} days)` : 'LOSING (proven)') : o.days < PROOF.days ? `too early: ${o.days} of ${PROOF.days} days` : o.lo > 0 ? (o.vsRandom != null && o.vsRandom <= 0 ? 'positive, but no better than random' : o.halves ? 'PROFITABLE (proven)' : 'positive, but only part of the time') : 'unclear, keep testing';
   }
   return out;
 }
@@ -1912,7 +1948,7 @@ async function dailySummary() {
   ST.summaryDay = day;
   const b = acctSummary(ST.accounts.brain, 2), lines = [`📊 Daily summary ${day}`, `Brain paper: $${b.equity} (${b.retPct >= 0 ? '+' : ''}${b.retPct}% total) · today ${fmt(b.todayPnl)}$ · ${b.trades} trades so far`];
   const lab = labJson(), on = lab.combos.filter(c => c.status === 'ON').sort((a, c) => c.avg - a.avg), worst = lab.combos.filter(c => c.n >= 30).sort((a, c) => a.avg - c.avg);
-  lines.push(on.length ? `Proven setups (after fees): ${on.slice(0, 3).map(c => `${c.setup} ${TF_LABEL[c.tf]} ${c.kind} ${pr(c.avg)} (${c.n})`).join(' · ')}` : 'No setup is proven after fees yet.');
+  lines.push(on.length ? `Winning so far, not proven yet (after fees): ${on.slice(0, 3).map(c => `${c.setup} ${TF_LABEL[c.tf]} ${c.kind} ${pr(c.avg)} (${c.n})`).join(' · ')}` : 'No setup makes money after fees yet.');
   if (worst.length) lines.push(`Worst: ${worst.slice(0, 2).map(c => `${c.setup} ${TF_LABEL[c.tf]} ${c.kind} ${pr(c.avg)}`).join(' · ')}`);
   if (fbBase()) {
     try {
@@ -2127,7 +2163,7 @@ async function copyAi() {
   }
 }
 const copyJson = () => ({ t: now(), traders: Object.fromEntries(Object.entries(ST.copy || {}).filter(([, w]) => !w.gone).map(([id, w]) => [id, { eq: copyEq(w), n: w.n, w: w.w, pnl: w.pnl, skipped: w.skipped, status: w.status, real: w.real || null, lag: w.lagN ? w.lagS / w.lagN : null, closed: w.closed,
-  open: Object.values(w.pos).map(p => ({ id: p.id, coin: p.coin, dir: p.dir, lev: p.lev, entry: p.entry, last: p.last, openT: p.openT, margin: p.margin, upnl: p.realised - p.feeIn + p.funding + p.dir * p.qty * (p.last - p.entry), their: p.their, an: p.an })) }])) });
+  open: Object.values(w.pos).map(p => ({ id: p.id, coin: p.coin, dir: p.dir, lev: p.lev, entry: p.entry, last: p.last, openT: p.openT, qty: p.qty, margin: p.margin, upnl: p.realised - p.feeIn + p.funding + p.dir * p.qty * (p.last - p.entry), their: p.their, an: p.an })) }])) });
 
 async function runOnce() {
   const T0 = Date.now(), LIMIT = (+process.env.PERPS_BUDGET_MIN || 18) * MIN;

@@ -117,7 +117,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .plus-btn{isolation:isolate}.plus-btn span{display:flex;flex-direction:column;justify-content:center;align-items:flex-end;padding:2px 6px;line-height:1.15;font-variant-numeric:tabular-nums}.plus-btn b{font-size:12.5px;font-weight:700}.plus-btn small{font-size:11px}
 .ma-line{position:absolute;left:6px;right:70px;top:3px;z-index:4;pointer-events:none;font-size:11px;font-weight:600;display:flex;flex-wrap:wrap;gap:0 10px;zoom:var(--ui);font-variant-numeric:tabular-nums;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}
 .ma-sub{position:absolute;left:6px;z-index:4;pointer-events:none;font-size:11px;font-weight:600;zoom:var(--ui);font-variant-numeric:tabular-nums;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}
-.cbox{position:absolute;z-index:5;pointer-events:none;top:24px;left:6px;width:142px;background:rgba(39,45,53,.88);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:5px 7px;font-size:11.5px;line-height:1.55;zoom:var(--ui);font-variant-numeric:tabular-nums}
+.mk-tgl{position:absolute;left:6px;z-index:5;display:flex;align-items:center;gap:5px;height:30px;padding:0 9px 0 7px;border-radius:8px;background:rgba(39,45,53,.82);border:1px solid rgba(255,255,255,.12);color:#eaecef;font-size:11.5px;font-weight:600;zoom:var(--ui)}.mk-tgl::after{content:'';position:absolute;inset:-7px}.mk-tgl svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.mk-tgl.off{color:#b7bdc6}
+.ghost-bar{position:absolute;z-index:5;left:6px;right:76px;top:40px;display:flex;align-items:center;gap:6px;background:rgba(39,45,53,.92);border:1px solid #5aa2ff66;border-radius:8px;padding:2px 2px 2px 9px;font-size:12px;zoom:var(--ui)}#ghostTxt{display:flex;justify-content:space-between;gap:8px;flex:1;min-width:0}#ghostTxt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ghost-bar button{width:36px;height:34px;flex:none;background:none;color:#b7bdc6;font-size:14px}.mk-tgl[hidden],.ghost-bar[hidden]{display:none}
+.cbox{position:absolute;z-index:5;top:24px;left:6px;width:142px;background:rgba(39,45,53,.88);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:5px 7px;font-size:11.5px;line-height:1.55;zoom:var(--ui);font-variant-numeric:tabular-nums}
 .cbox[hidden]{display:none}.cbox.r{left:auto;right:76px}.cbox div{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}.cbox span{color:#b7bdc6}
 .stats{display:flex;gap:12px;padding:3px 10px;font-size:11px;color:var(--muted);overflow-x:auto;scrollbar-width:none;white-space:nowrap;flex-shrink:0;zoom:var(--ui);font-variant-numeric:tabular-nums}.stats b{color:var(--text);font-weight:600}.stats:empty{display:none}
 .tf-pop{width:min(330px,calc(100vw / var(--ui) - 12px));overflow-y:auto;padding:4px 10px 10px}.tf-h{margin:8px 0 4px;font-weight:700}.tf-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -399,6 +401,8 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
       <div id="chart" style="flex:1"></div>
       <div class="ma-line" id="maLine"></div>
       <div class="cbox" id="cbox" hidden></div>
+      <button class="mk-tgl" id="mkTgl" hidden onclick="UI.toggleMarks()"></button>
+      <div class="ghost-bar" id="ghostBar" hidden><span id="ghostTxt"></span><button onclick="UI.ghostOff()" aria-label="Remove this trade from the chart">✕</button></div>
       <div class="draw-hint" id="drawHint"></div>
       <div class="swatches" id="swatches" hidden></div>
       <button class="plus-btn" id="plusBtn" hidden aria-label="Place a limit order at this price"><i>+</i><span><b id="plusPx"></b><small id="plusPct"></small></span></button>
@@ -511,7 +515,7 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
       <!-- SIGNALS (from your server) -->
       <div class="pane" id="pane-signals">
         <div class="tabs subnav"><button data-v="radar" onclick="UI.nav('radar')">This chart (Radar)</button><button data-v="signals" onclick="UI.nav('signals')">Bot signals</button></div>
-        <div class="chips" id="sgFilter"><button data-v="all">All</button><button data-v="proven">Proven edge</button><button data-v="crypto">Crypto</button><button data-v="tradfi">Stocks &amp; more</button><button data-v="aitake">AI says take</button></div>
+        <div class="chips" id="sgFilter"><button data-v="all">All</button><button data-v="proven">Winning so far</button><button data-v="crypto">Crypto</button><button data-v="tradfi">Stocks &amp; more</button><button data-v="aitake">AI says take</button></div>
         <div class="sg-tools"><input type="search" id="sgSearch" placeholder="Search coin or stock" autocomplete="off">
           <select id="sgSort" aria-label="Sort"><option value="edge">Edge first</option><option value="new">Newest</option><option value="score">Highest score</option><option value="win">Best win %</option></select></div>
         <div class="sg-tools sg-four"><select id="sgGrade" aria-label="Grade"><option value="">Any grade</option><option value="A">Grade A</option><option value="B">A or B</option></select>
@@ -631,7 +635,7 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
   <label class="switch">Browser notifications <input type="checkbox" id="sNotif"></label>
   <label class="switch">Keep screen awake <input type="checkbox" id="sWake"></label>
   <label class="switch">Alert on new Radar setups <input type="checkbox" id="sSig"></label>
-  <div class="field"><label>BOT SIGNAL NOTIFICATIONS</label><select id="sSigN"><option value="proven">Only proven-edge signals the Brain takes</option><option value="all">Every signal (very many)</option><option value="off">Off</option></select></div>
+  <div class="field"><label>BOT SIGNAL NOTIFICATIONS</label><select id="sSigN"><option value="proven">Only setups that win so far and the Brain takes</option><option value="all">Every signal (very many)</option><option value="off">Off</option></select></div>
   <h3 style="font-size:13px;margin-top:4px">Live sync between both phones</h3>
   <div class="field"><label>YOUR NAME <span class="muted">shown next to your actions</span></label><input type="text" id="sName" maxlength="20" placeholder="e.g. Prakash" autocomplete="off"></div>
   <div class="field"><label>FIREBASE DATABASE URL</label><input type="url" id="sFb" placeholder="https://<project-id>-default-rtdb.firebaseio.com" autocomplete="off"></div>
@@ -1074,7 +1078,7 @@ const esc = (s) => noR(String(s ?? '')).replace(/[&<>"']/g, c => ({ '&': '&amp;'
 const MINS = 6e4, HRS = 36e5, DAYS = 864e5;
 const mkTf = (ms, type, span, htf) => ({ ms, period: { type, span }, htf });
 const TF = {
-  '1s': mkTf(1e3, 'second', 1, '1m'),                                       // live only: built from trades (no exchange gives 1s history)
+  '1s': mkTf(1e3, 'second', 1, '1m'),                                       // past from Binance spot, live from this market's own trades
   '1m': mkTf(MINS, 'minute', 1, '15m'), '2m': mkTf(2 * MINS, 'minute', 2, '15m'), '3m': mkTf(3 * MINS, 'minute', 3, '15m'), '5m': mkTf(5 * MINS, 'minute', 5, '1h'), '10m': mkTf(10 * MINS, 'minute', 10, '1h'),
   '15m': mkTf(15 * MINS, 'minute', 15, '1h'), '20m': mkTf(20 * MINS, 'minute', 20, '1h'), '30m': mkTf(30 * MINS, 'minute', 30, '1h'), '45m': mkTf(45 * MINS, 'minute', 45, '1h'),
   '1h': mkTf(HRS, 'hour', 1, '4h'), '2h': mkTf(2 * HRS, 'hour', 2, '4h'), '3h': mkTf(3 * HRS, 'hour', 3, '1d'), '4h': mkTf(4 * HRS, 'hour', 4, '1d'), '6h': mkTf(6 * HRS, 'hour', 6, '1d'), '8h': mkTf(8 * HRS, 'hour', 8, '1d'), '12h': mkTf(12 * HRS, 'hour', 12, '1d'),
@@ -1252,40 +1256,53 @@ const toBar = (r) => ({ timestamp: +r.t, open: +r.o, high: +r.h, low: +r.l, clos
 // A single bad candle (NaN / zero price) breaks the price axis until the chart reloads — the "price bar disappears" bug. Drop them.
 const goodBar = (b) => b && isFinite(b.timestamp) && isFinite(b.open) && isFinite(b.high) && isFinite(b.low) && isFinite(b.close) && b.high > 0 && b.low > 0 && b.high >= b.low;
 const Sec = {
-  coin: null, buf: {}, poll: null, lastId: 0, busy: false, filled: {},
-  watch(coin) {                                     // called whenever the chart's coin changes: 1s candles build in the background
-    if (this.coin === coin) return; this.stop(); this.coin = coin;
-    if (isBN(coin)) { this.lastId = 0; BinWS.want(); this.poll = setInterval(() => this.pollBN(), 3000); }
-    else Feed.sub({ type: 'trades', coin });
+  coin: null, buf: {}, poll: null, lastId: 0, busy: false, src: {},
+  watch(coin) {                                     // called whenever the chart's coin changes
+    if (this.coin === coin) return; this.stop(); this.coin = coin; this.lastId = 0;
+    if (!isBN(coin)) Feed.sub({ type: 'trades', coin }); else BinWS.want();
+    this.poll = setInterval(() => this.pollNow(), 3000);
   },
-  start(coin) { this.watch(coin); if (isBN(coin)) this.backfillBN(coin); },
   stop() { if (this.coin && !isBN(this.coin)) Feed.unsub({ type: 'trades', coin: this.coin }); clearInterval(this.poll); this.poll = null; this.coin = null; },
   seed(coin) { const a = (this.buf[coin] || []).filter(b => Date.now() - b.timestamp < 3 * 3600e3); if (!a.length && st.last) { const ts = Math.floor(Date.now() / 1000) * 1000; a.push({ timestamp: ts, open: st.last, high: st.last, low: st.last, close: st.last, volume: 0 }); } return a.map(b => ({ ...b })); },
   add(coin, px, sz, t, quiet) {
     if (!isFinite(px) || px <= 0 || !isFinite(t)) return;
     const ts = Math.floor(t / 1000) * 1000, arr = this.buf[coin] || (this.buf[coin] = []); let b = arr[arr.length - 1];
-    if (b && ts < b.timestamp) return;
-    if (!b || b.timestamp !== ts) { b = { timestamp: ts, open: b ? b.close : px, high: px, low: px, close: px, volume: 0 }; b.high = Math.max(b.high, b.open); b.low = Math.min(b.low, b.open); arr.push(b); if (arr.length > 10800) arr.splice(0, arr.length - 10800); }
+    if (b && ts < b.timestamp) return; const live = !quiet && st.liveCb && st.liveCb.tf === '1s' && st.liveCb.coin === coin;
+    if (b && ts - b.timestamp <= 6e5) for (let x = b.timestamp + 1000; x < ts; x += 1000) { const f = { timestamp: x, open: b.close, high: b.close, low: b.close, close: b.close, volume: 0 }; arr.push(f); if (live) st.liveCb.cb({ ...f }); }   // a second without trades is a flat candle, so the time axis stays even
+    b = arr[arr.length - 1];
+    if (!b || b.timestamp !== ts) { b = { timestamp: ts, open: b && ts - b.timestamp <= 6e5 ? b.close : px, high: px, low: px, close: px, volume: 0 }; b.high = Math.max(b.high, b.open); b.low = Math.min(b.low, b.open); arr.push(b); if (arr.length > 10800) arr.splice(0, arr.length - 10800); }
     b.high = Math.max(b.high, px); b.low = Math.min(b.low, px); b.close = px; b.volume += sz || 0;
-    if (!quiet && st.liveCb && st.liveCb.tf === '1s' && st.liveCb.coin === coin) { st.liveCb.cb({ ...b }); setLast(px, coin); onTick(); }
+    if (live) { st.liveCb.cb({ ...b }); setLast(px, coin); onTick(); }
   },
-  async backfillBN(coin) {
-    if (this.filled[coin]) return; this.filled[coin] = true;
-    try {
-      const sym = coin.slice(3); let rows = await binGet(`/fapi/v1/aggTrades?symbol=${sym}&limit=1000`); const all = [...rows];
-      for (let k = 0; k < 4 && rows.length; k++) { const from = rows[0].a - 1000; if (from < 0) break; rows = await binGet(`/fapi/v1/aggTrades?symbol=${sym}&fromId=${from}&limit=1000`); if (!rows.length) break; all.unshift(...rows.filter(r => r.a < all[0].a)); }
-      all.sort((p, q) => p.a - q.a);
-      const keep = (this.buf[coin] || []).slice(); this.buf[coin] = [];
-      for (const r of all) this.add(coin, +r.p, +r.q, r.T, true);
-      for (const bb of keep) if (!this.buf[coin].length || bb.timestamp > this.buf[coin][this.buf[coin].length - 1].timestamp) this.buf[coin].push(bb);
-      if (all.length) this.lastId = Math.max(this.lastId, all[all.length - 1].a);
-      if (ui.tf === '1s' && ui.coin === coin && chart) { st.levelsSig = null; chart.resetData(); }
-    } catch (e) { this.filled[coin] = false; }
+  // History. Only Binance's spot market hands out ready 1-second candles, so those fill the past (moved by the small gap between spot and this market).
+  // A coin that isn't on Binance spot gets its candles built from Binance's recent futures trades. From the moment you open the chart, every candle comes from this market's own trades.
+  base(coin) { return String(coin).replace(/^BN:/, '').replace(/USD[TC]$/, ''); },
+  async spot(coin, end, limit) {
+    const b = this.base(coin), m = /^(1000|k)(?=[A-Z])/.test(b) ? 1000 : 1, sym = b.replace(/^(1000|k)(?=[A-Z])/, '') + 'USDT'; if (b.includes(':') || KIND(coin) !== 'crypto') throw new Error('not on spot');
+    const r = await spotGet(`/api/v3/klines?symbol=${sym}&interval=1s&limit=${limit}${end ? '&endTime=' + end : ''}`); if (!Array.isArray(r) || !r.length) throw new Error('no spot history');
+    let k = this.src[coin] && this.src[coin].k; if (!end || !k) { const now = st.mids[coin] || (coin === ui.coin && st.last), c = +r[r.length - 1][4] * m; if (now > 0 && Math.abs(now / c - 1) > 0.03) throw new Error('not the same coin'); k = m * (now > 0 ? now / c : 1); }
+    if (!end) this.src[coin] = { name: 'Binance spot', k };
+    return r.map(x => ({ timestamp: x[0], open: x[1] * k, high: x[2] * k, low: x[3] * k, close: x[4] * k, volume: +x[5] / m }));
   },
-  async pollBN() {
-    if (document.visibilityState === 'hidden' || this.busy || !this.coin || ui.tf !== '1s' || BinWS.fresh()) return;
-    this.busy = true;
-    try { const c = this.coin, rows = await binGet(`/fapi/v1/aggTrades?symbol=${c.slice(3)}&limit=${this.lastId ? 500 : 100}`); for (const r of rows) { if (r.a <= this.lastId) continue; this.lastId = r.a; this.add(c, +r.p, +r.q, r.T); } } catch (e) {} finally { this.busy = false; }
+  async futures(coin) {
+    const b = this.base(coin), sym = b.replace(/^k(?=[A-Z])/, '1000') + 'USDT'; if (b.includes(':')) throw new Error('not on Binance');
+    let rows = await binGet(`/fapi/v1/aggTrades?symbol=${sym}&limit=1000`); const all = [...rows];
+    for (let k = 0; k < 11 && rows.length && all[all.length - 1].T - all[0].T < 18e5; k++) { const from = all[0].a - 1000; if (from < 0) break; rows = await binGet(`/fapi/v1/aggTrades?symbol=${sym}&fromId=${from}&limit=1000`); rows = rows.filter(r => r.a < all[0].a); all.unshift(...rows); }
+    if (!all.length) throw new Error('no trades'); const now = st.mids[coin], c = +all[all.length - 1].p; if (!isBN(coin) && now > 0 && Math.abs(now / c - 1) > 0.03) throw new Error('not the same coin');
+    const k = isBN(coin) || !(now > 0) ? 1 : now / c, T = this.buf['~'] = []; for (const r of all) this.add('~', +r.p * k, +r.q, r.T, true); delete this.buf['~']; if (isBN(coin)) this.lastId = Math.max(this.lastId, all[all.length - 1].a);
+    this.src[coin] = { name: isBN(coin) ? '' : 'Binance futures', k: null }; return T;
+  },
+  async fill(coin) {
+    const own = this.buf[coin] || [], n = own.length; if (n > 600 && own.slice(-600).every((b, i, a) => !i || b.timestamp - a[i - 1].timestamp <= 1000) && Date.now() - own[n - 1].timestamp < 15000) return true;
+    let H; try { H = await this.spot(coin, 0, 1000); } catch (e) { try { H = await this.futures(coin); } catch (x) { return false; } }
+    const m = new Map(H.map(b => [b.timestamp, b])); for (const b of this.buf[coin] || []) if (b.volume || !m.has(b.timestamp)) m.set(b.timestamp, b);      // this market's own trades win over the filler
+    this.buf[coin] = [...m.values()].sort((a, b) => a.timestamp - b.timestamp).slice(-10800); return true;
+  },
+  async pollNow() {                                 // safety net while the live stream is down
+    const c = this.coin; if (document.visibilityState === 'hidden' || this.busy || !c || ui.tf !== '1s' || !isBN(c) || BinWS.fresh()) return; this.busy = true;
+    try { const rows = await binGet(`/fapi/v1/aggTrades?symbol=${c.slice(3)}&limit=${this.lastId ? 500 : 100}`); for (const r of rows) { if (r.a <= this.lastId) continue; this.lastId = r.a; this.add(c, +r.p, +r.q, r.T); } }
+    catch (e) { try { if (Date.now() - (st.midT[c] || 0) > 5000) for (const b of await this.spot(c, 0, 6)) { const L = this.buf[c], z = L && L[L.length - 1]; if (z && b.timestamp <= z.timestamp) continue; (this.buf[c] = L || []).push(b); if (st.liveCb && st.liveCb.coin === c && st.liveCb.tf === '1s') st.liveCb.cb({ ...b }); } } catch (x) { } }
+    finally { this.busy = false; }
   },
 };
 
@@ -1453,7 +1470,7 @@ function route(m) {
     const c = d.ctx; st.mark = +c.markPx; st.funding = +c.funding; st.oracle = +c.oraclePx; st.oi = +c.openInterest; st.prevDay = +c.prevDayPx;
     renderHeader(); renderContext(); throttledPlan();
   } else if (ch === 'trades' && Array.isArray(d)) {
-    for (const x of d) Sec.add(x.coin, +x.px, +x.sz, +x.time);
+    for (const x of d.slice().sort((a, b) => a.time - b.time)) Sec.add(x.coin, +x.px, +x.sz, +x.time);
   } else if (ch === 'allMids' && d && d.mids) {
     const T = Date.now(); for (const k in d.mids) { st.mids[k] = +d.mids[k]; st.midT[k] = T; } if (d.mids[ui.coin] && Date.now() - (st.lastT || 0) > 2500) { setLast(+d.mids[ui.coin]); onTick(); } throttledLastPx();
     throttledPosTick();
@@ -1514,7 +1531,7 @@ function initChart() {
     },
   });
   chart.subscribeAction('onCrosshairChange', (c) => onPointer(c));
-  ['onZoom', 'onScroll'].forEach(a => chart.subscribeAction(a, () => hidePlus()));
+  ['onZoom', 'onScroll'].forEach(a => chart.subscribeAction(a, () => { hidePlus(); if (!window.__mouse && !$('cbox').hidden && Date.now() - (st.boxT || 0) > 250) clearPointer(); }));
   applyIndicators();
   applyScale();
   new ResizeObserver(() => chart && chart.resize()).observe($('chart'));
@@ -1530,11 +1547,13 @@ async function getBars({ type, timestamp, symbol, callback }) {
   const g = st.gen, coin = symbol.ticker, tf = ui.tf, ms = TF[tf].ms;
   if (type === 'backward') { callback([], { backward: false, forward: true }); return; }
   if (tf === '1s') {
-    if (type !== 'init') { callback([], { forward: false, backward: false }); return; }
-    const seed = Sec.seed(coin); callback(seed, { forward: false, backward: false });
+    const src = () => Sec.src[coin];
+    if (type !== 'init') { let o = []; if (src() && src().name === 'Binance spot' && chart.getDataList().length < 9000) { try { o = (await Sec.spot(coin, timestamp - 1, 1000)).filter(b => b.timestamp < timestamp); } catch (e) { } } if (g === st.gen) callback(o, { forward: o.length > 0, backward: false }); return; }
+    const fill = Sec.fill(coin), done = await Promise.race([fill, new Promise(r => setTimeout(() => r(null), 6000))]); if (g !== st.gen) return;
+    const seed = Sec.seed(coin), name = src() && src().name; st.note = done && name ? `1s history: ${name}` : ''; callback(seed, { forward: name === 'Binance spot', backward: false });
     if (seed.length) st.last = seed[seed.length - 1].close; onInitData();
-    const first = seed.length ? seed[0].timestamp : Date.now(), mins = Math.round((Date.now() - first) / 6e4);
-    if (mins < 5) toast(isBN(coin) ? 'Loading recent Binance trades for 1s candles…' : '1s candles are recorded while this coin is open — history grows the longer you stay on it', 4000);
+    if (done === null) fill.then(ok => { if (ok && g === st.gen && ui.tf === '1s') chart.resetData(); });
+    else if (!done) toast('No exchange gives 1-second history for this coin right now. Candles build up from this moment.', 5000);
     return;
   }
   let end, start;
@@ -1617,6 +1636,7 @@ function onInitData() {
   if (st.restoredFor !== key) { restoreDrawings(); st.restoredFor = key; }
   st.levelsSig = null; st.fillSig = null;
   if (st.fitNext) { st.fitNext = false; UI.fitChart(true); }
+  if (st.ghostGo) { const k = st.ghostGo; st.ghostGo = null; setTimeout(k, 60); }
   if (st.showFrom) { const t = st.showFrom; st.showFrom = null; showSince(t); }
   analyze(true);
   renderHeader();
@@ -1737,10 +1757,10 @@ function registerCustom() {
   K.registerOverlay({
     name: 'fillMark', totalStep: 2, needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }) => {
-      const { x, y } = coordinates[0], e = overlay.extendData || {}, sc = uiScale(), r = 8.5 * sc, d = e.buy ? 1 : -1, cy = y + d * (r + 7 * sc + (e.n || 0) * 2.2 * r), col = e.buy ? '#2ebd85' : '#f6465d', wide = String(e.t).length > 1;
+      const { x, y } = coordinates[0], e = overlay.extendData || {}, sc = uiScale(), r = 8.5 * sc, d = e.buy ? 1 : -1, cy = y + d * (r + 7 * sc + (e.n || 0) * 2.2 * r), col = e.buy ? '#2ebd85' : '#f6465d', wide = String(e.t).length > 1, bs = chart ? chart.getBarSpace() : 8, room = (typeof bs === 'object' ? bs.bar : bs) >= 3 * sc;
       const T = { type: 'text', attrs: { x, y: cy, text: e.t, align: 'center', baseline: 'middle' }, styles: { color: '#fff', backgroundColor: col, size: Math.round(10.5 * sc), weight: 'bold', paddingLeft: wide ? 5 : 4.5 * sc, paddingRight: wide ? 5 : 4.5 * sc, paddingTop: 3 * sc, paddingBottom: 3 * sc, borderRadius: 9 * sc, borderSize: 1, borderColor: '#161a1e' } };
       const out = [{ type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x, y: y + d * 2 }, { x, y: cy - d * r }] }, styles: { color: col, size: 1 } }, T];
-      if (e.pnl != null && !window.__noLbl) out.push({ type: 'text', ignoreEvent: true, attrs: { x, y: cy + d * 2 * r, text: (e.pnl >= 0 ? '+$' : '−$') + Math.abs(e.pnl).toFixed(2), align: 'center', baseline: 'middle' }, styles: { color: e.pnl >= 0 ? '#2ebd85' : '#f6465d', backgroundColor: 'rgba(22,26,30,.75)', size: Math.round(10 * sc), weight: 'bold', paddingLeft: 3, paddingRight: 3, paddingTop: 1, paddingBottom: 1, borderRadius: 3, borderSize: 0 } });
+      if (e.pnl != null && room && !window.__noLbl) out.push({ type: 'text', ignoreEvent: true, attrs: { x, y: cy + d * 2 * r, text: (e.pnl >= 0 ? '+$' : '−$') + Math.abs(e.pnl).toFixed(2), align: 'center', baseline: 'middle' }, styles: { color: e.pnl >= 0 ? '#2ebd85' : '#f6465d', backgroundColor: 'rgba(22,26,30,.75)', size: Math.round(10 * sc), weight: 'bold', paddingLeft: 3, paddingRight: 3, paddingTop: 1, paddingBottom: 1, borderRadius: 3, borderSize: 0 } });
       return out;
     },
   });
@@ -1846,7 +1866,8 @@ function analyze(force) {
 }
 const throttledAnalyze = throttle(() => analyze(), 500);
 const throttledPlan = throttle(() => renderPlan(), 700);
-function onTick() { throttledMa(); renderHeader(); throttledAnalyze(); throttledPlan(); if (ui.ind.auto) throttledAutoLines(); }
+const throttledGhost = throttle(() => { if (st.ghost) renderLevels(); }, 1000);
+function onTick() { throttledGhost(); throttledMa(); renderHeader(); throttledAnalyze(); throttledPlan(); if (ui.ind.auto) throttledAutoLines(); }
 
 // ---------- rendering: header / verdict / radar ----------
 function renderHeader() {
@@ -2365,7 +2386,7 @@ function setCoin(coin, first) {
   st.last = c ? +c.midPx || +c.markPx : null; st.mark = c ? +c.markPx : null; st.funding = c ? +c.funding : null; st.prevDay = c ? +c.prevDayPx : null; st.oracle = c ? +c.oraclePx : null; st.oi = c ? +c.openInterest : null;
   st.note = SRC.has(coin) ? st.note : ''; st.barsOf = ''; renderBox(null); if (st.midT[coin]) { st.last = st.mids[coin]; st.lastT = st.midT[coin]; }
   st.setup = null; st.verdict = null; st.lastClosedTs = null; st.lastAlertKey = ''; st.restoredFor = ''; st.levelsSig = null; st.htfBars = []; st.htfS = null; st.S = null; st.bars = []; st.ci = -1;   // never size a stop with the previous coin's volatility
-  bulkRemove(['user', 'levels', 'temp', 'auto', 'fills']); st.fillSig = null;
+  bulkRemove(['user', 'levels', 'temp', 'auto', 'fills', 'ghost']); st.fillSig = null; st.ghost = null; st.ghostSig = null; $('ghostBar').hidden = true;
   setVerdict('LOADING', '#5a6476', `Loading ${dispCoin(coin)}…`, '');
   Feed.sub({ type: 'activeAssetCtx', coin });
   const m = st.meta[coin];
@@ -2645,7 +2666,10 @@ $('indPop').addEventListener('change', (e) => { const k = e.target.dataset.ind; 
 })();
 
 // auto-fit: after 60s without touching the chart, undo a wild zoom (bars too thin/fat or a stretched price axis)
-{ let d; const c = $('chart'); c.addEventListener('pointerdown', e => { d = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+$('cbox').addEventListener('click', () => clearPointer());
+{ let d; const c = $('chart'); c.addEventListener('pointerdown', e => { window.__mouse = e.pointerType === 'mouse'; d = { x: e.clientX, y: e.clientY, t: Date.now(), box: !$('cbox').hidden }; }, true);
+  c.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') window.__mouse = true; }, { passive: true });
+  c.addEventListener('pointerup', e => { if (d && d.box && e.pointerType !== 'mouse' && !st.quick && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && Date.now() - d.t < 300) { st.ptrOff = Date.now(); setTimeout(clearPointer, 30); } }, true);
   c.addEventListener('pointerup', e => { const on = document.querySelector('#tools .tool.on'); if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && Date.now() - d.t < 300 && !st.quick && (!on || on.dataset.tool === 'pan')) { window.__noLbl = !window.__noLbl; chart.resize(); } d = null; }, true); }
 st.touchAt = Date.now(); ['pointerdown', 'wheel'].forEach(ev => $('chart').addEventListener(ev, () => { st.touchAt = Date.now(); }, { passive: true }));
 setInterval(() => {
@@ -3091,7 +3115,8 @@ function renderLevels() {
   { const ref = st.last || 0, ups = lines.filter(l => l.v > ref).sort((a, b) => a.v - b.v), dns = lines.filter(l => l.v <= ref).sort((a, b) => b.v - a.v);
     ups.forEach((l, k) => { l.stackUp = k; }); dns.forEach((l, k) => { l.stackDown = k; }); }
   const sig = lines.map(l => l.k + ':' + fp(l.v) + ':' + l.label).join('|');
-  st.scaleIn = lines.filter(l => l.k !== 'liq').map(l => l.v); drawFills();
+  if (st.ghost && st.ghost.coin === ui.coin && !st.quick) lines.push(...ghostLines(st.ghost));
+  st.scaleIn = lines.filter(l => l.k !== 'liq').map(l => l.v); drawFills(); drawGhost(); placeMarks();
   if (sig === st.levelsSig) return;
   const geo = lines.map(l => l.k + ':' + fp(l.v)).join('|');   // only the % text changed → redraw at most once a second
   if (geo === st.levelsGeo && Date.now() - (st.levelsAt || 0) < 1000) { clearTimeout(st.levelsT); st.levelsT = setTimeout(() => renderLevels(), 1000); return; }
@@ -3129,7 +3154,7 @@ function renderBox(c) {
   else {
     const ch = b.close - b.open, up = ch >= 0, k = up ? 'up' : 'down', sg = (v) => (v >= 0 ? '+' : '−'), R = (n, v, cl = '') => `<div><span>${n}</span><b class="${cl}" style="font-weight:600">${v}</b></div>`;
     box.innerHTML = R('Time', boxTime(b.timestamp)) + R('Open', fp(b.open)) + R('High', fp(b.high)) + R('Low', fp(b.low)) + R('Close', fp(b.close)) + R('Chg', sg(ch) + fp(Math.abs(ch)), k) + R('%Chg', sg(ch) + Math.abs(ch / b.open * 100).toFixed(2) + '%', k) + R('Range', ((b.high - b.low) / b.low * 100).toFixed(2) + '%') + R('Vol', shortN(b.volume)) + R('Amount', '$' + shortN(b.turnover || b.volume * b.close));
-    box.classList.toggle('r', c.x < $('chart').clientWidth / 2); box.hidden = false;
+    box.classList.toggle('r', c.x < $('chart').clientWidth / 2); if (box.hidden) st.boxT = Date.now(); box.hidden = false;
   }
   renderMa(i); if (!box.hidden) box.style.top = Math.max(22, $('maLine').offsetTop + $('maLine').offsetHeight + 5) + 'px';
 }
@@ -3148,17 +3173,56 @@ function drawFills() {
   if (!chart) return; const L = chart.getDataList(), T = ui.ind.fills === false ? [] : trades.filter(t => !t.legacy && t.coin === ui.coin && t.openTime && (isPos(t) || t.status === 'CLOSED')).sort((a, b) => a.openTime - b.openTime).slice(-25);
   const sig = ui.coin + ui.tf + '|' + (L.length ? L[0].timestamp : 0) + '|' + T.map(t => t.id + ':' + (t.closes || []).length + t.status).join(); if (sig === st.fillSig) return; st.fillSig = sig;
   bulkRemove(['fills']); if (!L.length || !T.length) return;
-  const at = (ms) => { if (ms < L[0].timestamp) return null; let a = 0, z = L.length - 1; while (a < z) { const m = (a + z + 1) >> 1; if (L[m].timestamp <= ms) a = m; else z = m - 1; } return L[a]; }, seen = {};
-  const mark = (t, ms, px, buy, txt) => { const b = at(ms); if (!b) return null; const k = b.timestamp + (buy ? 'b' : 's'), n = seen[k] = (seen[k] || 0) + 1; return { b, buy, n: n - 1, px, txt }; };
-  for (const t of T) {
-    const who = isMine(t) || !ownerName(t) ? '' : ownerName(t).charAt(0) + ' ', L1 = t.dir === 1, en = mark(t, t.openTime, t.entry, L1, who + (L1 ? 'B' : 'S')), outs = (t.closes || []).map(c => mark(t, c.t, c.px, !L1, who + (L1 ? 'S' : 'B'))), all = [en, ...outs].filter(Boolean);
-    const last = outs.filter(Boolean).pop(), won = (t.pnl || 0) >= 0;
-    if (en && last) chart.createOverlay({ name: 'segment', groupId: 'fills', lock: true, zLevel: 2, points: [{ timestamp: en.b.timestamp, value: t.entry }, { timestamp: last.b.timestamp, value: last.px }], needDefaultPointFigure: false, styles: { line: { style: 'dashed', dashedValue: [4, 3], size: 1, color: won ? '#2ebd85' : '#f6465d' }, point: { radius: 0, activeRadius: 0, borderSize: 0, activeBorderSize: 0 } } });
-    all.forEach(m => chart.createOverlay({ name: 'fillMark', groupId: 'fills', lock: true, zLevel: 6, points: [{ timestamp: m.b.timestamp, value: m.buy ? m.b.low : m.b.high }], extendData: { t: m.txt, buy: m.buy, n: m.n, pnl: m === last && t.status === 'CLOSED' ? t.pnl : null }, onClick: () => { const o = t.status === 'CLOSED'; toast(`${ownerName(t) || 'You'}: ${L1 ? 'LONG' : 'SHORT'} ${t.lev}× · ${L1 ? 'bought' : 'sold'} at ${fp(t.entry)}${(t.closes || []).length ? ` · ${L1 ? 'sold' : 'bought back'} at ${t.closes.map(c => fp(c.px)).join(', ')}` : ' · still open'}${o ? ` · ${money(t.pnl)}` : ''}`, 7000); return true; } }));
+  const at = (ms) => { if (ms < L[0].timestamp) return null; let a = 0, z = L.length - 1; while (a < z) { const m = (a + z + 1) >> 1; if (L[m].timestamp <= ms) a = m; else z = m - 1; } return L[a]; };
+  const G = new Map(), add = (t, ms, px, buy, pnl) => { const b = at(ms); if (!b) return null; const who = isMine(t) || !ownerName(t) ? '' : ownerName(t).charAt(0), k = b.timestamp + (buy ? 'b' : 's') + who; let g = G.get(k); if (!g) G.set(k, g = { b, buy, who, T: new Set(), n: 0, pnl: null }); g.n++; g.T.add(t); if (pnl != null) g.pnl = (g.pnl || 0) + pnl; return b; };
+  T.forEach((t, i) => {
+    const L1 = t.dir === 1, done = t.status === 'CLOSED', C = t.closes || [], e = add(t, t.openTime, t.entry, L1), outs = C.map((c, j) => add(t, c.t, c.px, !L1, done && j === C.length - 1 ? t.pnl : null)), z = outs.filter(Boolean).pop(), won = (t.pnl || 0) >= 0;
+    if (e && z && T.length - i <= 8) chart.createOverlay({ name: 'segment', groupId: 'fills', lock: true, zLevel: 2, points: [{ timestamp: e.timestamp, value: t.entry }, { timestamp: z.timestamp, value: C[C.length - 1].px }], needDefaultPointFigure: false, styles: { line: { style: 'dashed', dashedValue: [4, 3], size: 1, color: won ? '#2ebd85' : '#f6465d' }, point: { radius: 0, activeRadius: 0, borderSize: 0, activeBorderSize: 0 } } });
+  });
+  const row = {};
+  for (const g of G.values()) {
+    const k = g.b.timestamp + (g.buy ? 'b' : 's'), lvl = row[k] = (row[k] || 0) + 1, P = [...g.T];
+    chart.createOverlay({ name: 'fillMark', groupId: 'fills', lock: true, zLevel: 6, points: [{ timestamp: g.b.timestamp, value: g.buy ? g.b.low : g.b.high }], extendData: { t: (g.who ? g.who + ' ' : '') + (g.buy ? 'B' : 'S') + (g.n > 1 ? ' ×' + g.n : ''), buy: g.buy, n: lvl - 1, pnl: g.pnl }, onClick: () => {
+      const t = P[0], L1 = t.dir === 1, C = t.closes || [];
+      toast(P.length > 1 ? `${ownerName(t) || 'You'}: ${g.n} ${g.buy ? 'buys' : 'sells'} in this candle, from ${P.length} trades${g.pnl != null ? ` · ${money(g.pnl)} in total` : ''}` : `${ownerName(t) || 'You'}: ${L1 ? 'LONG' : 'SHORT'} ${t.lev}× · ${L1 ? 'bought' : 'sold'} at ${fp(t.entry)}${C.length ? ` · ${L1 ? 'sold' : 'bought back'} at ${C.map(c => fp(c.px)).join(', ')}` : ' · still open'}${t.status === 'CLOSED' ? ` · ${money(t.pnl)}` : ''}`, 7000); return true; } });
   }
 }
+// ---------------- the small "Trades" button on the chart: hides and shows every buy and sell mark ----------------
+function placeMarks() {
+  const b = $('mkTgl'); if (!chart || !b) return; const n = trades.filter(t => !t.legacy && t.coin === ui.coin && t.openTime && (isPos(t) || t.status === 'CLOSED')).length, on = ui.ind.fills !== false;
+  b.hidden = !n || !!st.quick; if (b.hidden) return; b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on); const h = `${on ? EYE : EYE_OFF}<span>${on ? 'Hide' : 'Show'} trades</span>`; if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
+  const s = chart.getSize('candle_pane', 'main'); if (s) b.style.top = (s.top + s.height) / uiScale() - 38 + 'px';
+}
+const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M9.9 5.2A10 10 0 0 1 12 5c6.400 0 10 7 10 7a17 17 0 0 1-3.200 4M6.300 6.800A16.500 16.500 0 0 0 2 12s3.600 7 10 7a9.900 9.900 0 0 0 4.300-1"/></svg>';
+// ---------------- someone else's paper trade on the chart (a copied trade or a bot's trade), live ----------------
+// { id, name, coin, dir, lev, entry, qty, openT, last, upnl, closeT, exit, pnl, theirs, stop, tps }
+function ghostPnl(g) { if (g.closeT) return g.pnl; const p = mid(g.coin); if (!(p > 0)) return g.upnl; return g.upnl != null && g.last > 0 ? g.upnl + g.dir * g.qty * (p - g.last) : g.dir * g.qty * (p - g.entry); }
+function ghostLines(g) {
+  const p = mid(g.coin), sp = (v) => { const x = (v - g.entry) / g.entry * g.dir * 100; return (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(2) + '%'; }, u = ghostPnl(g), L = [{ k: 'gE', label: `${g.name} ${g.dir === 1 ? 'LONG' : 'SHORT'}${!g.closeT && p ? ' ' + sp(p) : ''}${u != null ? ' · ' + sgD(u) : ''}`, v: g.entry, color: '#5aa2ff', solid: true }];
+  if (g.theirs && Math.abs(g.theirs - g.entry) / g.entry > 1e-4) L.push({ k: 'gT', label: 'THEIR ENTRY', v: g.theirs, color: '#b48cff' }); if (g.closeT) L.push({ k: 'gX', label: 'EXIT ' + sp(g.exit), v: g.exit, color: g.pnl >= 0 ? '#2ebd85' : '#f6465d' });
+  if (g.stop && !g.closeT) L.push({ k: 'gS', label: 'STOP ' + sp(g.stop), v: g.stop, color: '#f6465d' }); if (!g.closeT) (g.tps || []).forEach((v, i) => L.push({ k: 'gP' + i, label: `TP${i + 1} ` + sp(v), v, color: '#2ebd85' })); return L;
+}
+function drawGhost() {
+  const g = st.ghost, box = $('ghostBar'); if (g && g.coin !== ui.coin) { st.ghost = null; st.levelsSig = null; } if (!st.ghost) { if (!box.hidden) { box.hidden = true; bulkRemove(['ghost']); st.ghostSig = null; } return; }
+  const u = ghostPnl(g), p = mid(g.coin); box.hidden = false; const h = `<span><b>${esc(g.name)}</b> · ${g.dir === 1 ? 'Long' : 'Short'} ${g.lev}× · ${g.closeT ? 'closed' : ago(g.openT)}</span><b class="num ${cls(u || 0)}">${u != null ? sgD(u) : 'no price'}</b>`; if ($('ghostTxt').innerHTML !== h) $('ghostTxt').innerHTML = h;
+  const L = chart.getDataList(), sig = g.id + ui.tf + (L.length ? L[0].timestamp : 0) + L.length; if (!L.length || sig === st.ghostSig) return; st.ghostSig = sig; bulkRemove(['ghost']);
+  const put = (ms, buy, pnl) => { if (ms < L[0].timestamp) return; let i = L.length - 1; while (i > 0 && L[i].timestamp > ms) i--; chart.createOverlay({ name: 'fillMark', groupId: 'ghost', lock: true, zLevel: 7, points: [{ timestamp: L[i].timestamp, value: buy ? L[i].low : L[i].high }], extendData: { t: buy ? 'BUY' : 'SELL', buy, n: 0, pnl } }); };
+  put(g.openT, g.dir === 1, null); if (g.closeT) put(g.closeT, g.dir !== 1, g.pnl);
+}
+function showGhost(g) {
+  UI.closeModals(); UI.nav('chart'); const H = ((g.closeT || Date.now()) - g.openT) / 36e5, tf = H < 2 ? '1m' : H < 10 ? '5m' : H < 36 ? '15m' : H < 120 ? '1h' : '4h';
+  if (g.coin !== ui.coin) setCoin(g.coin); if (tf !== ui.tf) setTf(tf); st.ghost = g; st.ghostSig = null; st.levelsSig = null;
+  const go = () => { try { if (g.closeT) { chart.setBarSpace(Math.round(6 * uiScale())); chart.scrollToTimestamp(g.closeT, 200); } else showSince(g.openT); } catch (e) { } renderLevels(); drawGhost(); };
+  if (st.barsOf === ui.coin + '|' + ui.tf) go(); else st.ghostGo = go;
+}
+// Second tap on the chart, a tap on the window, moving or zooming the chart, or 8 seconds without touching it: all of these close the window
+let ptrT = null;
+function clearPointer() { clearTimeout(ptrT); if (!chart || st.quick) return; try { const q = chart._chartEvent; if (q) { q._touchCoordinate = null; q._touchCancelCrosshair = false; } chart.executeAction('onCrosshairChange', null); } catch (e) { } hidePlus();   // also tell the chart library, or the next touch would drag the pointer again
+  renderBox(null); }
+const ptrLater = () => { clearTimeout(ptrT); if (!window.__mouse) ptrT = setTimeout(clearPointer, 8000); };
 function onPointer(c) {
-  renderBox(c && isFinite(c.x) ? c : null);
+  if (c && st.ptrOff && Date.now() - st.ptrOff < 450) { setTimeout(clearPointer, 0); return; }
+  renderBox(c && isFinite(c.x) ? c : null); if (c && isFinite(c.x)) ptrLater();
   if (!c || !isFinite(c.y) || (c.paneId && c.paneId !== 'candle_pane') || st.tool !== 'pan' || st.dragging) { hidePlus(); return; }
   const v = (chart.convertFromPixel([{ y: c.y }], { paneId: 'candle_pane' }) || [])[0], px = v && v.value; if (!(px > 0)) { hidePlus(); return; }
   plusPx = px; st.plusAt = Date.now();
@@ -3410,13 +3474,14 @@ async function renderSignals() {
       const L = s.dir === 1, b = (s.fam === 'research' ? s.research : s.brain) || {};
       return `<div class="pos" style="border-color:${s.proven ? 'rgba(46,189,133,.6)' : 'var(--line)'}">
         <div class="hd"><span class="tag ${L ? 'l' : 's'}">${L ? 'LONG' : 'SHORT'}</span><b>${esc(dispCoin(s.coin))}</b>${chgTag(s.coin)}${venueTag(s)}<span class="small">${esc(TF_LABEL[s.tf])} · ${esc(s.setup)} · ${esc(s.grade)}</span>${s.fam === 'research' ? '<span class="tag fam-r">RESEARCH</span>' : ''}<span class="spacer"></span><span class="tag n">score ${s.score}</span></div>
-        <div class="edge-badge ${s.combo && s.combo.status === 'ON' ? 'ok' : s.combo && s.combo.n >= 30 && s.combo.mean < 0 ? 'bad' : 'mid'}">${s.combo && s.combo.status === 'ON' ? '✅ Proven edge after fees' : s.combo && s.combo.n >= 30 && s.combo.mean < 0 ? '⚠️ Losing record — think twice' : 'Not proven yet'} · ${s.combo ? `${s.combo.n} trades · ${s.combo.win != null ? Math.round(s.combo.win * 100) + '% won · ' : ''}${fr(+s.combo.mean)} avg` : ''}</div>
-        <div class="g3"><div><span>Entry</span><b class="num">${fpc(s.entry || s.ref, s.coin)}</b></div><div><span>Stop</span><b class="num down">${fpc(s.stop, s.coin)}</b></div><div><span>TP1 · TP2</span><b class="num up">${s.tp1 ? fpc(s.tp1, s.coin) + ' · ' + fpc(s.tp2, s.coin) : '--'}</b></div></div>${s.status === 'pending' ? '<div class="small amber">Just fired — entry fills at the next candle open.</div>' : ''}
+        <div class="edge-badge ${s.combo && s.combo.ok ? 'ok' : s.combo && s.combo.n >= 30 && s.combo.mean < 0 ? 'bad' : 'mid'}">${s.combo && s.combo.ok ? '✅ Proven after fees' : s.combo && s.combo.n >= 30 && s.combo.mean < 0 ? '⚠️ Loses money so far' : s.combo && s.combo.status === 'ON' ? 'Winning so far, <b>not proven</b>' : 'Not proven'} · ${s.combo ? `${s.combo.n} trades · ${s.combo.win != null ? Math.round(s.combo.win * 100) + '% won · ' : ''}${fr(+s.combo.mean)} avg${s.combo.miss && s.combo.miss.length && !s.combo.ok && s.combo.mean > 0 ? '. Missing: ' + s.combo.miss.map(esc).join(', ') : ''}` : ''}</div>
+        <div class="g3"><div><span>Entry</span><b class="num">${fpc(s.entry || s.ref, s.coin)}</b></div><div><span>Stop</span><b class="num down">${fpc(s.stop, s.coin)}</b></div><div><span>TP1 · TP2</span><b class="num up">${s.tp1 ? fpc(s.tp1, s.coin) + ' · ' + fpc(s.tp2, s.coin) : '--'}</b></div></div>${s.status === 'pending' ? '<div class="small amber">Just fired. The bots enter at the newest price when the server sees it.</div>' : ''}
+        ${s.status === 'filled' && !s.result && s.movedR != null && Math.abs(s.movedR) >= 0.5 ? `<div class="small amber"><b>Too late for this entry.</b> Price already moved ${Math.round(Math.abs(s.movedR) * 100)}% of the stop distance ${s.movedR > 0 ? 'in its favour, so the same stop now risks more for less' : 'against it'}.</div>` : ''}
         <div class="verd">${esc(s.style)} · confidence <b>${esc(s.tier)}</b> · setup record <b class="st-${s.combo.status}">${s.combo.status}</b> (${s.combo.n} trades, ${s.combo.mean >= 0 ? '+' : ''}${Math.round(s.combo.mean * 100)}% of risk avg)<br>${(s.why || []).map(esc).join(' · ')}</div>
         ${s.ai ? `<div class="ai ai-${esc(s.ai.v)}"><span class="ai-v">AI · ${esc(s.ai.v.toUpperCase())} <span class="num">${s.ai.c}%</span></span> ${esc(s.ai.why)}${s.ai.risks && s.ai.risks.length ? `<div class="small">Risks: ${s.ai.risks.map(esc).join(' · ')}</div>` : ''}</div>` : ''}
         <div class="small">${ago(s.t)} ago${s.movedR != null ? ` · now ${fr(s.movedR)}` : ''}${b.pos ? ` · ${s.fam === 'research' ? 'Research account' : 'bot'} took it: $${b.risk} risk at ${b.lev}×` : b.skip ? ` · ${s.fam === 'research' ? 'Research account' : 'bot'} skipped: ${esc(b.skip)}` : ''}${s.result ? ` · result ${fr(+s.result.std)}` : s.status === 'void' ? ' · void' : ''}</div>
         <div class="acts2"><button onclick="UI.copySig('${s.id}')">Copy to ticket</button><button onclick="UI.pumpSig('${s.id}')">Copy text</button></div></div>`;
-    }).join('') || `<div class="empty">${sgFilter === 'proven' ? 'No proven-edge signals yet. A setup needs 30+ paper trades with profit after fees before it shows here. Try “All signals”.' : 'No signals yet — the server is still loading history.'}</div>`;
+    }).join('') || `<div class="empty">${sgFilter === 'proven' ? 'No winning setups right now. A setup shows here after 30+ paper trades with a profit after fees. Try “All”.' : 'No signals yet — the server is still loading history.'}</div>`;
   } catch (e) { body.innerHTML = `<div class="bad-box">Can't reach your server (${esc(e.message)}). Check the address/key in Settings.</div>`; }
 }
 function sgF() {
@@ -3461,7 +3526,20 @@ function proofCard(d, lab) {
     <div class="row"><span>Old</span><b>${esc(vr('core'))}</b></div><div class="small">${esc(style('core'))}</div>
     <div class="row"><span>Research</span><b>${esc(vr('research'))}</b></div><div class="small">${esc(style('research'))}</div>
     <div class="hr"></div>${ac('brain', 'Brain account (old)')}${ac('research', 'Research account')}
-    <div class="small" style="margin-top:6px">How to read it: a family only counts as <b>proven profitable</b> when it has 100+ finished trades, its whole 95% range is above 0%, and it beats random entries. Every paper trade pays real fees. Money in: wait for “PROFITABLE (proven)”, then trade small for 3 months first.</div></div>`;
+    <div class="small" style="margin-top:6px">How to read it: a family only counts as <b>proven profitable</b> when it has 100+ trades over 20+ days, its whole 95% range is above 0%, both halves of the test made money, and it beats random entries. The range is worked out per day, because trades on one day mostly win or lose together.</div></div>`;
+}
+// The question that matters before real money: is there anything here that really works, and do YOU make money with it?
+function readyCard(lab) {
+  const C = ((lab && lab.combos) || []).filter(c => c.setup.indexOf('Random') !== 0), P = C.filter(c => c.proof && c.proof.ok), old = C.length && !C[0].proof, near = C.filter(c => c.proof && !c.proof.ok && c.n >= 30 && c.avg > 0).sort((a, b) => b.proof.lo - a.proof.lo).slice(0, 3);
+  const M = trades.filter(t => !t.legacy && t.status === 'CLOSED' && isMine(t)), days = new Set(M.map(t => new Date((t.closeTime || 0) + 198e5).toISOString().slice(0, 10))).size, pnl = M.reduce((a, t) => a + (t.pnl || 0), 0), R = M.filter(t => t.real && t.real.entry), gap = R.length ? R.reduce((a, t) => a + (t.real.entry - t.entry) / t.entry * t.dir * 100, 0) / R.length : null;
+  const li = (ok, x) => `<div class="row" style="align-items:flex-start"><span style="flex:1;text-align:left;color:var(--text)">${x}</span><b class="${ok ? 'up' : 'amber'}">${ok ? 'Yes' : 'Not yet'}</b></div>`, go = P.length && M.length >= 100 && days >= 20 && pnl > 0 && R.length >= 20;
+  return `<div class="card" style="border-color:${go ? 'rgba(46,189,133,.5)' : 'rgba(245,185,66,.5)'}"><h4><span>Ready for real money?</span><b class="${go ? 'up' : 'amber'}">${go ? 'Checks passed' : 'Not yet'}</b></h4>
+    ${li(P.length > 0, P.length ? `A setup is proven: ${P.slice(0, 3).map(c => esc(c.setup) + ' ' + esc(TF_LABEL[c.tf])).join(', ')}` : 'At least one setup is proven after fees (100+ trades, 20+ days, better than random)')}
+    ${li(M.length >= 100 && days >= 20, `You closed 100+ paper trades on 20+ days <span class="muted">(${M.length} trades, ${days} days)</span>`)}
+    ${li(M.length >= 100 && pnl > 0, `Your own trades make money after fees <span class="muted">(${money(pnl)} so far)</span>`)}
+    ${li(R.length >= 20, `You compared 20+ real fills with the paper price <span class="muted">(${R.length} so far${gap != null ? `, real entries ${Math.abs(gap).toFixed(2)}% ${gap > 0 ? 'worse' : 'better'}` : ''})</span>`)}
+    ${near.length ? `<div class="small" style="margin-top:6px"><b>Closest setups</b>${near.map(c => `<div style="margin-top:4px">${esc(c.setup)} ${esc(TF_LABEL[c.tf])} ${c.kind === 'tradfi' ? 'stocks' : 'crypto'}: ${fr(c.avg)} over ${c.n} trades. Missing: ${c.proof.miss.map(esc).join(', ')}.</div>`).join('')}</div>` : old ? '<div class="small" style="margin-top:6px">The server adds the setup check in its next run.</div>' : ''}
+    <div class="small" style="margin-top:6px">Passing these checks lowers the risk of fooling yourself. It does not promise profit.</div></div>`;
 }
 async function renderLab() {
   document.querySelectorAll('#lbTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === lbTab));
@@ -3473,7 +3551,7 @@ async function renderLab() {
   try {
     if (lbTab === 'acc') {
       const d = await srv('/api/summary'); let lab = null; try { lab = await srv('/api/lab'); } catch (e) { }
-      body.innerHTML = proofCard(d, lab) + scoreCard(d) + `<div class="small">Server ${esc(d.feed)} · ${d.ready}/${d.markets} markets (${d.tradfi} stocks & more) · ${d.research.toLocaleString()} research trades · ${d.openResearch} open</div>` + d.accounts.map(a => `<div class="pos">
+      body.innerHTML = readyCard(lab) + proofCard(d, lab) + scoreCard(d) + `<div class="small">Server ${esc(d.feed)} · ${d.ready}/${d.markets} markets (${d.tradfi} stocks & more) · ${d.research.toLocaleString()} research trades · ${d.openResearch} open</div>` + d.accounts.map(a => `<div class="pos">
         <div class="hd"><b>${esc(a.name)}</b><span class="small">${esc(a.desc)}</span><span class="spacer"></span><b class="num ${cls(a.retPct)}">$${a.equity.toFixed(2)} · ${a.retPct >= 0 ? '+' : ''}${a.retPct}%</b></div>
         ${sparkSvg(a.curve, a.start)}
         <div class="g3"><div><span>Trades</span><b>${a.trades}</b></div><div><span>Win rate</span><b>${a.winRate != null ? Math.round(a.winRate * 100) + '%' : '--'}</b></div><div><span>Avg per trade</span><b class="${cls(a.avgR)}">${a.modes ? (((a.modes.own.pnl + a.modes.research.pnl) / Math.max(1, a.modes.own.n + a.modes.research.n)) >= 0 ? '+' : '−') + '$' + Math.abs((a.modes.own.pnl + a.modes.research.pnl) / Math.max(1, a.modes.own.n + a.modes.research.n)).toFixed(2) + ' · ' : ''}${a.avgR != null ? fr(a.avgR) : '--'}</b></div>
@@ -3491,7 +3569,7 @@ async function renderLab() {
         <div class="small">Every signal on every market, paper-traded after fees. <button class="linkbtn" onclick="UI.explain()">What is “% of risk”?</button> Fees cost per trade: scalp ${fee('Scalp')}× · day ${fee('Day')}× · swing ${fee('Swing')}× your risk.</div>
         <div class="card"><h4><span>Setup × timeframe × market</span><span class="small">tap a row for exit tests</span></h4><table class="tbl"><tr><th>Combo</th><th>N</th><th>Win</th><th>Avg % of risk</th><th>Status</th></tr>
         ${rows.slice(0, 60).map(c => `<tr onclick="UI.lbOpen('${esc(c.key)}')" style="cursor:pointer"><td>${esc(c.setup)} ${esc(TF_LABEL[c.tf])} ${c.kind === 'tradfi' ? '<span class="muted">stk</span>' : ''}</td><td>${c.n}</td><td>${Math.round(c.win * 100)}%</td><td class="${cls(c.avg)}">${fr(c.avg)}</td><td class="st-${c.status}"><b>${c.status}</b></td></tr>${lbOpen === c.key ? `<tr><td colspan="5"><div class="small" style="padding:4px 0">Exit: <b>${esc(d.rules[c.exit])}</b>${c.learnedExit ? ' (learned)' : ' (default)'}</div><table class="tbl">${Object.entries(c.variants).sort((a, b) => b[1].avg - a[1].avg).map(([k, v]) => `<tr><td>${esc(d.rules[k])}</td><td>${Math.round(v.win * 100)}%</td><td class="${cls(v.avg)}">${fr(v.avg)}</td></tr>`).join('')}</table></td></tr>` : ''}`).join('')}</table>
-        <div class="small" style="margin-top:6px">ON = profitable overall and over its last 50 · THIN = mixed · OFF = losing (Brain skips it) · WAIT = under 30 trades.</div></div>
+        <div class="small" style="margin-top:6px">ON = in profit overall and over its last 50, <b>not</b> proof · THIN = mixed · OFF = losing (Brain skips it) · WAIT = under 30 trades. Proof needs much more: see Accounts → Ready for real money.</div></div>
         ${tblHtml(d.bySetup.map(x => ({ k: x.key, n: x.n, win: x.win, avgR: x.avg, pnl: NaN })).slice(0, 12), 'By setup (all timeframes)').replace(/<td class="">--<\/td>/g, '<td>—</td>')}
         ${d.blockedMoods.length ? `<div class="card"><h4>Market moods Brain avoids</h4>${d.blockedMoods.slice(0, 12).map(m => `<div class="row"><span>${esc(m.setup)} ${esc(TF_LABEL[m.tf])} · ${m.trend === 'trend' ? 'trending' : 'choppy'}, ${m.vol === 'hivol' ? 'high vol' : 'low vol'}, ${esc(m.session)}</span><b class="down">${fr(m.avg)} · ${m.n}</b></div>`).join('')}</div>` : ''}`;
     } else if (lbTab === 'learn') {
@@ -3541,7 +3619,7 @@ function cpTrade(t, x, done) {
   return `<details class="pos"><summary style="cursor:pointer;list-style:none"><div class="hd"><span class="tag ${t.dir === 1 ? 'l' : 's'}">${t.dir === 1 ? 'LONG' : 'SHORT'} ${t.lev}×</span><b>${esc(dispCoin(t.coin))}</b><span class="spacer"></span><b class="num ${cls(v || 0)}">${v == null ? '--' : sgD(v)}</b></div>
     <div class="small">${fpa(t.entry)} → ${done ? fpa(t.exit) : t.last != null ? fpa(t.last) + ' now' : 'waiting for a price'} · ${done ? `held ${ago(Date.now() - (t.closeT - t.openT))} · closed ${ago(t.closeT)} ago` : `open ${ago(t.openT)}`} · <span style="color:var(--blue)">why?</span></div></summary>
     ${gap != null ? `<div class="small">They got ${fpa(t.their.entry)}, the copy got ${fpa(t.entry)} (${Math.abs(gap).toFixed(2)}% ${gap * t.dir > 0 ? 'worse' : 'better'}).</div>` : ''}${anHtml(t.an, done)}
-    ${x.src === 'binance' ? `<div class="acts2">${done ? '' : `<button onclick="UI.cpClose('${t.id}')">They closed it</button>`}<button onclick="UI.cpDel('${t.id}')" style="color:var(--down)">Delete</button></div>` : ''}</details>`;
+    <button class="btn ghost" style="margin-top:6px" onclick="UI.cpChart('${x.id}','${t.id}')">${done ? 'Show on chart' : 'Watch live on chart'}</button>${x.src === 'binance' ? `<div class="acts2" style="margin-top:6px">${done ? '' : `<button onclick="UI.cpClose('${t.id}')">They closed it</button>`}<button onclick="UI.cpDel('${t.id}')" style="color:var(--down)">Delete</button></div>` : ''}</details>`;
 }
 function cpStyle(v) {                                                       // what this trader tends to do, from the closed copies
   const L = v.closed.filter(t => t.an && t.an.tags); if (L.length < 5) return `<div class="small">Their style shows up here after 5 closed trades (${v.closed.length} so far).</div>`;
@@ -3829,7 +3907,19 @@ Object.assign(UI, {
     $('rpPlayBtn').textContent = '❚❚ Pause';
     rp.timer = setInterval(() => { if (rp.i >= rp.bars.length) { stopReplay(); $('rpPlayBtn').textContent = '▶ Play'; return; } UI.rpStep(1); }, Math.max(80, rp.speed * 1000));
   },
+  toggleMarks() { ui.ind.fills = ui.ind.fills === false; save(LS.ui, ui); st.fillSig = null; drawFills(); placeMarks(); const i = document.querySelector('input[data-ind="fills"]'); if (i) i.checked = ui.ind.fills; },
+  ghostOff() { st.ghost = null; st.levelsSig = null; renderLevels(); },
+  cpChart(tr, id) {
+    const x = cpList().find(y => y.id === tr), v = x && cpView(x), t = v && [...v.open, ...v.closed].find(y => String(y.id) === String(id)); if (!t) { toast('That trade is no longer in the list'); return; }
+    if (!isBN(t.coin) && !st.meta[t.coin]) { toast(`${dispCoin(t.coin)} has no chart in this app`); return; }
+    showGhost({ id: 'c' + t.id, name: `Copy of ${x.name || shortA(x.addr)}`, coin: t.coin, dir: t.dir, lev: t.lev, entry: t.entry, qty: t.qty || t.margin * t.lev / t.entry, openT: t.openT, last: t.last, upnl: t.upnl, closeT: t.closeT && t.exit ? t.closeT : null, exit: t.exit, pnl: t.pnl, theirs: t.their && t.their.entry });
+  },
+  botChart(acct, id) {
+    const c = st.tvData && st.tvData[acct], o = c && c.P.find(y => y.id === id), t = o || (c && c.T.find(y => y.id === id)); if (!t) return; const s = t.tr || {}, R = Math.abs(t.entry - t.stop), at = (k) => t.entry + t.dir * k * R;
+    showGhost({ id: 'b' + id, name: { brain: 'Brain', flat: 'Flat', aggressive: 'Aggressive', research: 'Research', challenger: 'Challenger' }[acct] || acct, coin: t.coin, dir: t.dir, lev: t.lev, entry: t.entry, qty: t.coins * (t.left == null ? 1 : t.left), openT: t.openT, last: t.last, upnl: t.upnl, closeT: o ? null : t.closeT, exit: t.exit, pnl: t.pnl, stop: s.stop, tps: { std: s.tp1 ? [at(1.5), at(3)] : [at(1.5), at(3)], r1: [at(1)], r2: [at(2)] }[t.exitRule] || [] });
+  },
   showTrade(id) {
+    st.ghost = null;
     const t = trades.find(x => x.id === id); if (!t) return;
     UI.closeModals(); UI.nav('chart'); if (t.coin !== ui.coin) setCoin(t.coin); if (t.tf && TF[t.tf] && t.tf !== ui.tf) setTf(t.tf);
     const go = () => { try { chart._resetYAxisAutoCalcTickFlag && chart._resetYAxisAutoCalcTickFlag(); if (isPos(t)) showSince(t.openTime); else { chart.setBarSpace(Math.round(8 * uiScale())); chart.scrollToTimestamp(t.closeTime || t.openTime, 200); } } catch (e) {} st.levelsSig = null; renderLevels(); };
@@ -3868,10 +3958,11 @@ Object.assign(UI, {
     box.innerHTML = '<div class="small">Loading…</div>';
     try {
       const [P, T] = await Promise.all([srv('/api/positions?acct=' + acct), srv('/api/trades?acct=' + acct + '&limit=50')]);
+      (st.tvData = st.tvData || {})[acct] = { P: P || [], T: T || [] }; const maxH = (x) => 30 * ((TF[x.tf] || {}).ms || 36e5) + 1728e5 - (Date.now() - x.openT);
       const isR = (x) => /\(ADX\)|Confirmed Breakout|Random Entry/.test(x.setup || ''), keep = (x) => S.f === 'all' || (S.f === 'research') === isR(x);
       const usd = (v) => (v >= 0 ? '+$' : '−$') + Math.abs(v).toFixed(2), tag = (x) => isR(x) ? '<span class="tag">RESEARCH</span>' : '<span class="tag">OWN</span>';
-      const line = (x, o) => `<div style="padding:7px 0;border-top:1px solid rgba(255,255,255,.07)"><div><span class="tag ${x.dir === 1 ? 'l' : 's'}">${x.dir === 1 ? 'LONG' : 'SHORT'}</span> <b>${esc(dispCoin(x.coin))}</b> ${tag(x)} <b class="${cls(o.pnl)} num" style="float:right">${usd(o.pnl)}${o.r != null ? ' · ' + fr(o.r) : ''}</b></div><div class="small">${esc(x.setup)} · ${esc(x.tf)} · ${o.txt}</div></div>`;
-      const op = (P || []).filter(keep).map(x => line(x, { pnl: x.upnl || 0, r: null, txt: `entry ${fpa(x.entry)} → ${x.last != null ? fpa(x.last) : 'waiting for price'} · stop ${fpa(x.tr && x.tr.stop)}${x.margin ? ` · $${x.margin.toFixed(2)} × ${x.lev}` : ''} · open ${ago(x.openT)}` })).join('');
+      const line = (x, o) => `<div style="padding:7px 0;border-top:1px solid rgba(255,255,255,.07)"><div><span class="tag ${x.dir === 1 ? 'l' : 's'}">${x.dir === 1 ? 'LONG' : 'SHORT'}</span> <b>${esc(dispCoin(x.coin))}</b> ${tag(x)} <b class="${cls(o.pnl)} num" style="float:right">${usd(o.pnl)}${o.r != null ? ' · ' + fr(o.r) : ''}</b></div><div class="small">${esc(x.setup)} · ${esc(x.tf)} · ${o.txt} <button class="linkbtn" onclick="UI.botChart('${acct}','${x.id}')">Chart</button></div></div>`;
+      const op = (P || []).filter(keep).map(x => line(x, { pnl: x.upnl || 0, r: null, txt: `entry ${fpa(x.entry)} → ${x.last != null ? fpa(x.last) : 'waiting for price'} · stop ${fpa(x.tr && x.tr.stop)}${x.margin ? ` · $${x.margin.toFixed(2)} × ${x.lev}` : ''} · open ${ago(x.openT)}${x.left < 1 ? ' · half sold, stop at entry' : ''}${isFinite(maxH(x)) ? maxH(x) > 0 ? ` · closes by itself in ${ago(Date.now() - maxH(x))} at the latest` : ' · time is up, closes in the next run' : ''}` })).join('');
       const cl = (T || []).filter(keep).slice(0, 50).map(x => line(x, { pnl: x.pnl, r: x.r, txt: `${fpa(x.entry)} → ${fpa(x.exit)} · ${esc(x.reason)} · risked $${(x.riskUsd || 0).toFixed(2)} · ${ago(x.closeT)} ago` })).join('');
       box.innerHTML = `<div style="display:flex;gap:6px;margin:8px 0">${['all', 'own', 'research'].map(k => `<button class="pick ${S.f === k ? 'on' : ''}" onclick="UI.tv('${acct}','${k}')">${k === 'all' ? 'All' : k === 'own' ? 'Own' : 'Research'}</button>`).join('')}</div><div class="small"><b>Open now</b></div>${op || '<div class="small">None.</div>'}<div class="small" style="margin-top:8px"><b>Last closed</b> (up to 50)</div>${cl || '<div class="small">None yet.</div>'}`;
     } catch (e) { box.innerHTML = '<div class="small">Could not load trades: ' + esc(e.message || e) + '</div>'; }
@@ -4018,7 +4109,7 @@ const GUIDE = (() => {
       L('Stocks at night', '<p>Stock perps trade around the clock but the real market does not. At night and on weekends few people trade, the spread is wider and the price can jump at the open. Your bot skips stocks when the US market is closed for this reason.</p>', 'Why is a stock perp risky on Sunday?', ['Thin trading, and it can jump on Monday', 'It is not allowed', 'Fees are double'], 0, 'The real price only comes back when the market opens.'),
     ] },
     { id: 'm7', name: '7 · Do I have an edge?', sum: 'Measuring instead of feeling', les: [
-      L('Luck looks like skill', '<p>Ten good trades prove little. With a fair coin, about one person in eighteen gets eight or more wins out of ten by pure luck. Check 60 setups and several will look great by accident.</p><p>That is why your Lab wants 100+ trades, shows a 95% range and compares with random entries. Only when the whole range is above zero is it worth calling proven.</p>', 'A setup made money on 12 trades. What do you know?', ['Very little yet', 'It works', 'It is broken'], 0, 'Twelve trades are easily explained by luck.'),
+      L('Luck looks like skill', '<p>Ten good trades prove little. With a fair coin, about one person in eighteen gets eight or more wins out of ten by pure luck. Check 60 setups and several will look great by accident.</p><p>That is why your Lab wants 100+ trades on 20+ different days, shows a 95% range and compares with random entries. Only when the whole range is above zero is it worth calling proven.</p>', 'A setup made money on 12 trades. What do you know?', ['Very little yet', 'It works', 'It is broken'], 0, 'Twelve trades are easily explained by luck.'),
       L('Reading Lab → Accounts', '<p><b>Avg</b>: what one trade makes on average, as % of the risk. <b>95% range</b>: where the true value probably lies. <b>Random entries</b>: the same exits with coin-flip entries. A strategy has to beat that line too.</p><p>If the range goes from −5% to +40%, you do not know yet. More trades make it narrower.</p>', 'Average +10%, range −20% to +40%. Verdict?', ['Unclear, keep testing', 'Proven winner', 'Proven loser'], 0, 'Zero is inside the range.'),
       L('From paper to real', '<p>Paper results are usually kinder than real ones: no fear, perfect fills, no missed signals. If something is proven on paper, start real with the smallest size, note your real fills with “Took it real?” and compare. Only grow when real and paper agree over months.</p><p>And only with money you can lose completely.</p>', 'Paper is proven profitable. Next step?', ['Smallest real size, compare fills', 'All in', 'Higher leverage'], 0, 'First check that the edge survives real trading.'),
     ] },
