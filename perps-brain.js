@@ -325,7 +325,45 @@ const Engine = (() => {
     return { status: tp1Hit ? 'TP1_OPEN' : 'OPEN', r: tp1Hit ? 0.75 : null, bars: lastClosed - i };
   }
 
-  return { outcome, ema, sma, rsi, atr, series, trendAt, detectSetup, manage, structureStop, liqPrice, plan, realised, stats, shape };
+  // ---- "Why did they take this trade?" Reads the chart as it looked when a trade was opened, and after it closed what actually happened.
+  // It can only describe what was visible on the chart. Nobody but the trader knows the real reason, so the wording stays careful.
+  function whyTrade(o) {                                                     // o: {dir, entry, exit, t0, t1, pnl, coin, bars (15m, oldest first), hi (4h bars), btc (1h bars), funding (hourly)}
+    const bars = (o.bars || []).filter(b => b.timestamp + 9e5 <= o.t0), n = bars.length, L = o.dir === 1, pc = (a, b) => (a - b) / b * 100, P = (v, d = 1) => Math.abs(v).toFixed(d) + '%';
+    if (n < 60) return null;
+    const i = n - 1, S = series(bars), A = S.atr[i] || (bars[i].high - bars[i].low) || o.entry * 0.002, e20 = S.ema20[i], rs = S.rsi[i], why = [], did = [], tags = [];
+    const trend = trendAt(bars, S, i), day = bars[Math.max(0, i - 96)].close, ch24 = pc(o.entry, day), ch3 = pc(o.entry, bars[Math.max(0, i - 12)].close);
+    const win = bars.slice(-49, -1), hi = Math.max(...win.map(b => b.high)), lo = Math.min(...win.map(b => b.low)), vol = bars.slice(-3).reduce((a, b) => a + b.volume, 0) / 3, av = bars.slice(-53, -3).reduce((a, b) => a + b.volume, 0) / 50, vr = av > 0 ? vol / av : 1;
+    let big = 'UNKNOWN'; if (o.hi) { const h = o.hi.filter(b => b.timestamp + 144e5 <= o.t0); if (h.length > 55) big = trendAt(h, series(h), h.length - 1); }
+    const withTrend = trend === (L ? 'BULL' : 'BEAR'), against = trend === (L ? 'BEAR' : 'BULL'), bigWith = big === (L ? 'BULL' : 'BEAR'), bigAgainst = big === (L ? 'BEAR' : 'BULL');
+    const brk = L ? o.entry >= hi - 0.15 * A : o.entry <= lo + 0.15 * A, edge = L ? o.entry - lo <= 0.8 * A : hi - o.entry <= 0.8 * A, pull = withTrend && e20 != null && Math.abs(o.entry - e20) <= 0.7 * A, stretch = L ? ch3 <= -3 * A / o.entry * 100 : ch3 >= 3 * A / o.entry * 100;
+    if (brk) { tags.push('breakout'); why.push(`Price was ${L ? 'pushing above the highest price' : 'falling below the lowest price'} of the last 12 hours, a breakout.`); did.push(`Marked the 12-hour ${L ? 'high' : 'low'} and waited for price to break it.`); }
+    else if (pull) { tags.push('pullback'); why.push(`The trend was ${L ? 'up' : 'down'} and price had come back to its average (EMA 20), often seen as a cheaper place to join.`); did.push('Checked the trend first, then waited for a pullback instead of chasing.'); }
+    else if (edge) { tags.push(L ? 'support' : 'resistance'); why.push(`Price was close to the ${L ? 'floor (support)' : 'ceiling (resistance)'} of the last 12 hours, where it had turned before.`); did.push(`Looked for a level where price had ${L ? 'bounced' : 'been rejected'} earlier.`); }
+    if (stretch) { tags.push('reversal'); why.push(`Price had just ${L ? 'dropped' : 'jumped'} ${P(ch3)} in three hours. They may have expected it to snap back.`); did.push('Looked at how far price had moved from normal and bet on a bounce back.'); }
+    if (rs != null && (L ? rs <= 32 : rs >= 68)) { why.push(`RSI was ${rs.toFixed(0)}, which many traders call ${L ? 'oversold' : 'overbought'}.`); did.push('Checked RSI for an exhausted move.'); }
+    if (vr >= 1.8) { tags.push('volume'); why.push(`Trading volume was ${vr.toFixed(1)}× normal, so something was attracting people.`); did.push('Noticed the volume spike.'); }
+    if (o.funding != null && Math.abs(o.funding) >= 0.00005 && (o.funding > 0) !== L) { why.push(`Funding was ${o.funding > 0 ? 'high, so most traders were long' : 'negative, so most traders were short'}. They took the other side and got paid for it.`); did.push('Looked at funding to see which side was crowded.'); }
+    if (o.btc && !/^(BN:)?BTC/.test(o.coin || '')) { const b = o.btc.filter(x => x.timestamp + 36e5 <= o.t0); if (b.length > 5) { const c = pc(b[b.length - 1].close, b[b.length - 5].close); if (Math.abs(c) >= 0.8 && (c > 0) === L) why.push(`Bitcoin was ${c > 0 ? 'up' : 'down'} ${P(c)} in four hours, pulling other coins the same way.`); } }
+    if (bigWith) did.push(`Compared with the 4-hour chart, which was also pointing ${L ? 'up' : 'down'}.`);
+    if (!why.length) { tags.push(withTrend ? 'trend' : 'unclear'); why.push(withTrend ? `The trend was already ${L ? 'up' : 'down'} (${P(ch24)} in 24 hours) and they joined it.` : 'Nothing on the chart stood out. It could be news, a bigger plan, or one part of a hedge.'); }
+    if (!did.length) did.push(withTrend ? 'Simple trend following: the direction of the moving averages.' : 'Nothing obvious from the chart, so probably something we cannot see.');
+    if (against || bigAgainst) tags.push('counter-trend');
+    const out = { tags: [...new Set(tags)], influence: why.slice(0, 3).join(' '), analysis: did.slice(0, 3).join(' ') };
+    if (o.t1 && o.exit) {
+      const mv = pc(o.exit, o.entry) * o.dir, path = (o.bars || []).filter(b => b.timestamp + 9e5 > o.t0 && b.timestamp < o.t1), top = path.length ? Math.max(...path.map(b => pc(L ? b.high : b.low, o.entry) * o.dir)) : Math.max(0, mv), bot = path.length ? Math.min(...path.map(b => pc(L ? b.low : b.high, o.entry) * o.dir)) : Math.min(0, mv), a = A / o.entry * 100, hrs = (o.t1 - o.t0) / 36e5, held = hrs < 1 ? Math.max(1, Math.round(hrs * 60)) + ' minutes' : hrs < 48 ? hrs.toFixed(1) + ' hours' : (hrs / 24).toFixed(1) + ' days';
+      const after = (o.bars || []).filter(b => b.timestamp >= o.t1).slice(0, 16), later = after.length >= 4 ? pc(after[after.length - 1].close, o.exit) * o.dir : null, w = (o.pnl != null ? o.pnl : mv) > 0; let r = `Held ${held}. Price moved ${P(mv, 2)} ${mv >= 0 ? 'their way' : 'against them'}. `, les;
+      if (w) {
+        r += bot > -0.5 * a ? 'It went right almost immediately, so the timing was good.' : `It first went ${P(bot)} against them, and they sat through it.`; if (withTrend) r += ' The trend helped.';
+        les = top > 0 && mv < top * 0.45 ? `At its best the trade was up ${P(top)}, and they kept less than half. A trailing stop would have saved more.` : later != null && later > a ? `Price kept going another ${P(later)} after they left. Letting a small part run could have paid.` : tags.includes('breakout') ? 'A breakout with room ahead can work. The entry was near the level, so being wrong would have been cheap.' : pull ? 'Waiting for the pullback gave a better price than chasing.' : tags.includes('reversal') ? 'A bounce trade worked this time. These are quick: take the profit and leave.' : 'Entry and exit were both sensible. Nothing to change.';
+      } else {
+        r += top >= a ? `It was up ${P(top)} at one point and they gave it back.` : 'It never really went their way.'; if (against) r += ' It was against the trend.'; else if (bigAgainst) r += ' The 4-hour trend was pointing the other way.';
+        les = top >= a ? 'Moving the stop to the entry price once the trade was well ahead would have avoided this loss.' : tags.includes('breakout') ? 'The breakout failed. Waiting for the candle to close beyond the level filters some of these.' : against || bigAgainst ? 'Trades against the trend fail more often. Use a smaller amount or skip them.' : later != null && later > a * 1.5 ? `Price turned their way after they left (${P(later)}). The idea was fine, the exit was too tight or too early.` : Math.abs(mv) > 4 * a ? 'The loss was allowed to grow large. A stop set at the start would have kept it small.' : 'A normal small loss. Cutting it quickly was right.';
+      }
+      out.result = r; out.lesson = les; out.best = +top.toFixed(2); out.worst = +bot.toFixed(2);
+    }
+    return out;
+  }
+  return { whyTrade, outcome, ema, sma, rsi, atr, series, trendAt, detectSetup, manage, structureStop, liqPrice, plan, realised, stats, shape };
 })();
 
 
@@ -570,6 +608,7 @@ function upsert(arr, b) {
 async function fetchBars(coin, iv, count) {
   if (coin.startsWith('BN:') && M.get(coin) && M.get(coin).src) coin = M.get(coin).src;   // Hyperliquid twin price feed
   else if (coin.startsWith('BN:')) {
+    const alt = 'xyz:' + coin.slice(3).replace(/USD[TC]$/, ''); if (M.has(alt)) return fetchBars(alt, iv, count);
     const rows = await bget(`/fapi/v1/klines?symbol=${coin.slice(3)}&interval=${iv}&limit=${Math.max(2, Math.min(1500, count + 1))}`);
     return rows.map(k => ({ timestamp: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));
   }
@@ -1656,6 +1695,7 @@ function writeStatic() {   // JSON files the app reads straight from GitHub when
     w(`trades_${a.id}.json`, a.closed.slice(0, 100));
   }
   w('trades_brain.csv', tradesCsv(ST.accounts.brain || { closed: [] }));
+  w('copy.json', copyJson());
   w('lab.json', { ...labJson(), venues: venueStatus });
   w('learning.json', learningJson());
   w('review.json', weeklyReview());
@@ -1944,8 +1984,8 @@ function replayManual(t, bars) { // closed 1m candles, oldest first; when stop a
     }
     if (adverse(t.stop)) { const why = t.trailOn ? 'Trailing stop' : t.stop === t.initStop ? 'Stop' : 'Stop (moved)'; manualClosePart(t, t.left, worse(t.stop), why, false, at); notes.push(why.toLowerCase() + ' hit'); break; }
     if (t.tpMode === 'plan') {
-      if (!t.tp1Done && favour(t.tp1)) { manualClosePart(t, 0.5, t.tp1, 'TP1', true, at); t.tp1Done = true; t.stop = t.entry; notes.push('TP1 hit, stop to entry'); }
-      if (t.tp1Done && t.status === 'OPEN' && favour(t.tp2)) { manualClosePart(t, t.left, t.tp2, 'TP2', true, at); notes.push('TP2 hit'); }
+      if (!t.tp1Done && t.tp1 && favour(t.tp1)) { manualClosePart(t, 0.5, t.tp1, 'TP1', true, at); t.tp1Done = true; t.stop = t.entry; notes.push('TP1 hit, stop to entry'); }
+      if (t.tp1Done && t.status === 'OPEN' && !t.trailAfterTp1 && t.tp2 && favour(t.tp2)) { manualClosePart(t, t.left, t.tp2, 'TP2', true, at); notes.push('TP2 hit'); }
     } else if (t.tpMode === 'single' && t.tp && favour(t.tp)) { manualClosePart(t, t.left, t.tp, 'TP', true, at); notes.push('target hit'); }
     // trailing stop: follows the best price by a fixed distance; only ever tightens
     if (t.status === 'OPEN' && (t.tpMode === 'trail' || (t.trailAfterTp1 && t.tp1Done)) && t.trailDist > 0) {
@@ -1991,6 +2031,104 @@ async function checkManualTrades() {
   if (checked || changed) log(`Manual trades: ${checked} checked, ${changed} updated`);
 }
 
+// =================== COPY TRADING ===================
+// The app keeps the list of traders in the Firebase room (/copy). Each one gets a separate $100 paper wallet here that only mirrors that wallet.
+// Hyperliquid publishes every wallet's fills, so entries, adds, part-closes and closes are copied in order, also the ones between two runs.
+// Price of a copy = open of the first 1-minute candle that starts after the trader's own fill. Size = same share of the account as theirs.
+const COPY_FILE = path.join(DIR, 'trades-copy.jsonl'), COPY_CASH = 100;
+const barsCache = new Map();
+async function rangeBars(coin, iv, from, to) {
+  const ms = IV_MS[iv] || { '1m': MIN, '15m': 15 * MIN, '1h': HOUR, '4h': 4 * HOUR }[iv], k = `${coin}|${iv}|${Math.floor(from / ms)}|${Math.floor(to / ms)}`; if (barsCache.has(k)) return barsCache.get(k);
+  const r = ((await info({ type: 'candleSnapshot', req: { coin, interval: iv, startTime: Math.floor(from), endTime: Math.floor(to) } }, 20 + Math.ceil((to - from) / ms / 60))) || []).map(toBar).sort((a, b) => a.timestamp - b.timestamp); barsCache.set(k, r); return r;
+}
+const copyUpnl = (w) => Object.values(w.pos).reduce((s, p) => s + p.dir * p.qty * ((p.last || p.entry) - p.entry) + p.funding, 0);
+const copyEq = (w) => w.cash + copyUpnl(w);
+async function copyWhy(p, closed) {
+  try {
+    const end = closed ? Math.min(now(), p.closeT + 5 * HOUR) : now(), [bars, hi, btc] = [await rangeBars(p.coin, '15m', p.openT - 4 * DAY, end), await rangeBars(p.coin, '4h', p.openT - 20 * DAY, p.openT), await rangeBars('BTC', '1h', p.openT - 12 * HOUR, p.openT)], m = M.get(p.coin);
+    return Engine.whyTrade({ coin: p.coin, dir: p.dir, entry: closed ? p.entry : p.their.entry || p.entry, exit: closed ? p.exit : null, t0: p.openT, t1: closed ? p.closeT : null, pnl: closed ? p.pnl : null, bars, hi, btc, funding: p.fund0 != null ? p.fund0 : m ? m.funding : null });
+  } catch (e) { return null; }
+}
+function copyCut(w, p, frac, price, t) {                                    // sell part (or all) of a copy
+  const q = p.qty * frac, fee = q * price * fees(p.coin).taker, share = p.funding * frac; w.cash += p.dir * q * (price - p.entry) - fee + share; p.realised += p.dir * q * (price - p.entry) - fee + share; p.funding -= share; p.outV += q * price; p.outQ += q; p.qty -= q;
+  if (p.qty > p.maxQty * 1e-6 && frac < 1) return null;
+  const c = { id: p.id, coin: p.coin, dir: p.dir, lev: p.lev, entry: p.entry, exit: p.outV / p.outQ, openT: p.openT, closeT: t, pnl: p.realised - p.feeIn, margin: p.margin, their: p.their, theirExit: p.theirExit, an: p.an, fund0: p.fund0 };
+  delete w.pos[p.coin]; w.closed.unshift(c); w.n++; if (c.pnl > 0) w.w++; w.pnl += c.pnl; w.fresh.push(c); return c;
+}
+function copyAdd(w, coin, dir, theirSz, price, theirPx, t, k, lev) {         // open, or add to, a copy
+  let p = w.pos[coin], notional = theirSz * price * k; const used = Object.values(w.pos).reduce((s, x) => s + x.qty * x.entry / x.lev, 0), free = Math.max(0, copyEq(w) - used) * 0.97;
+  if (!p) notional = Math.max(notional, Math.min(10, free * lev));           // the exchange minimum is a $10 position
+  notional = Math.min(notional, free * lev); if (notional < (p ? 1 : 5)) { w.skipped++; return; }
+  const q = notional / price, fee = notional * fees(coin).taker; w.cash -= fee;
+  if (!p) { const m = M.get(coin); p = w.pos[coin] = { id: uid(), coin, dir, lev, entry: price, qty: 0, maxQty: 0, openT: t, realised: 0, feeIn: 0, funding: 0, outV: 0, outQ: 0, their: { entry: theirPx, sz: 0 }, an: null, last: price, margin: 0, k: q / theirSz, fund0: m ? m.funding : null, fT: t }; w.lagN++; w.lagS += (price - theirPx) / theirPx * dir * 100; }
+  p.entry = (p.entry * p.qty + price * q) / (p.qty + q); p.their.entry = (p.their.entry * p.their.sz + theirPx * theirSz) / (p.their.sz + theirSz); p.their.sz += theirSz; p.qty += q; p.maxQty = Math.max(p.maxQty, p.qty); p.feeIn += fee; p.margin = Math.max(p.margin, p.qty * p.entry / p.lev);
+}
+async function copyOne(id, cfgT, w) {
+  const st = { eq: null, lev: {} };
+  try { const P = await info({ type: 'portfolio', user: cfgT.addr }, 20), g = (n) => ((P || []).find(x => x[0] === n) || [])[1] || {}, h = g('day').accountValueHistory || g('month').accountValueHistory || [], m = g('month').pnlHistory || [], mp = g('perpMonth').pnlHistory || []; st.eq = h.length ? +h[h.length - 1][1] : null; const pm = mp.length ? mp : m; w.real = { eq: st.eq || 0, m: pm.length ? +pm[pm.length - 1][1] - +pm[0][1] : null }; } catch (e) { }
+  for (const dex of ['', 'xyz']) { try { const s = await info(dex ? { type: 'clearinghouseState', user: cfgT.addr, dex } : { type: 'clearinghouseState', user: cfgT.addr }, 2); for (const a of s.assetPositions || []) { const p = a.position; st.lev[p.coin] = p.leverage && +p.leverage.value; } if (!(st.eq > 0)) st.eq = Math.max(st.eq || 0, +(s.marginSummary || {}).accountValue || 0); } catch (e) { } }
+  let F = [], from = w.cur; for (let i = 0; i < 4; i++) { const r = (await info({ type: 'userFillsByTime', user: cfgT.addr, startTime: from, aggregateByTime: true }, 40)) || []; F = F.concat(r); if (r.length < 2000) break; from = r[r.length - 1].time; }
+  const seen = new Set(w.seen || []), key = (f) => f.tid + ':' + f.oid + ':' + f.time; F = F.filter(f => f.time >= cfgT.t && !/^[@#+]|\//.test(f.coin) && !seen.has(key(f)) && seen.add(key(f))).sort((a, b) => a.time - b.time);
+  const byCoin = {}; for (const f of F) { const o = byCoin[f.coin] = byCoin[f.coin] || [f.time, f.time]; o[1] = f.time; }
+  const px1 = {}; for (const [c, [a, b]] of Object.entries(byCoin)) px1[c] = await rangeBars(c, '1m', Math.max(a - MIN, b - 4900 * MIN), Math.min(now(), b + 30 * MIN));
+  const done = [];
+  for (const f of F) {
+    if (w.status === 'wiped') break;
+    const t1 = Math.floor(f.time / MIN) * MIN + MIN; if (t1 + 5000 > now()) break;                  // the next minute hasn't started yet: take this one in the next run
+    const b = (px1[f.coin] || []).find(x => x.timestamp >= t1), price = b ? b.open : +f.px, s0 = +f.startPosition, d = (f.side === 'B' ? 1 : -1) * +f.sz, s1 = Math.abs(s0 + d) < Math.abs(d) * 1e-6 ? 0 : s0 + d; let p = w.pos[f.coin]; done.push(f);
+    const k = copyEq(w) / Math.max(st.eq || 1000, 1), m = M.get(f.coin), lev = Math.max(1, Math.min(st.lev[f.coin] || 5, (m && m.maxLev) || 50)), dir1 = Math.sign(s1);
+    if (p) p.last = price;
+    if (p && p.dir !== Math.sign(s0)) { p.theirExit = p.theirExit || +f.px; copyCut(w, p, 1, price, t1); p = null; }          // out of step (missed something): start clean
+    if (s0 !== 0 && (s1 === 0 || Math.sign(s1) !== Math.sign(s0))) { if (p) { p.theirExit = +f.px; copyCut(w, p, 1, price, t1); } if (s1 !== 0 && cfgT.on !== false) copyAdd(w, f.coin, dir1, Math.abs(s1), price, +f.px, t1, k, lev); }
+    else if (s0 === 0) { if (cfgT.on !== false) copyAdd(w, f.coin, dir1, Math.abs(s1), price, +f.px, t1, k, lev); }
+    else if (Math.abs(s1) > Math.abs(s0)) { if (p && cfgT.on !== false) copyAdd(w, f.coin, dir1, Math.abs(d), price, +f.px, t1, p.k, p.lev); }
+    else if (p) copyCut(w, p, Math.abs(d) / Math.abs(s0), price, t1);
+    if (copyEq(w) <= 0.5) { for (const x of Object.values(w.pos)) copyCut(w, x, 1, x.last, t1); w.status = 'wiped'; }
+  }
+  if (done.length) w.cur = done[done.length - 1].time; else if (!F.length) w.cur = Math.max(w.cur, now() - 10 * MIN);
+  w.seen = [...seen].filter(x => +x.split(':')[2] >= w.cur - HOUR).slice(-400); if (F.length > done.length) { const left = new Set(F.slice(done.length).map(key)); w.seen = w.seen.filter(x => !left.has(x)); }
+  if (w.status !== 'wiped') w.status = 'ok';
+}
+async function copyRun(deadline) {
+  if (!fbBase() || MOCK) return; let L; try { L = (await fbFetch('/copy')).j || {}; } catch (e) { log('Copy trading: ' + e.message); return; }
+  const C = ST.copy = ST.copy || {}; barsCache.clear(); let ran = 0;
+  for (const [id, x] of Object.entries(L)) {
+    if (!x || x.src !== 'pump' || !/^0x[0-9a-f]{40}$/.test(x.addr || '')) continue; let w = C[id]; if (x.removed && (!w || w.gone)) continue;
+    if (!w) w = C[id] = { addr: x.addr, t: x.t, cur: x.t, cash: COPY_CASH, pos: {}, closed: [], n: 0, w: 0, pnl: 0, skipped: 0, lagN: 0, lagS: 0, status: 'ok', seen: [] };
+    if (Date.now() > deadline) break; w.fresh = [];
+    try { if (w.status !== 'wiped') await copyOne(id, x, w); ran++; } catch (e) { w.status = 'error'; log('Copy', id, e.message); }
+    for (const p of Object.values(w.pos)) {                                  // live price and hourly funding
+      const m = M.get(p.coin); let px0 = m && m.cur1m ? m.cur1m.close : null; if (px0 == null) { try { const b = await rangeBars(p.coin, '1m', now() - 15 * MIN, now()); px0 = b.length ? b[b.length - 1].close : null; } catch (e) { } } if (px0) p.last = px0;
+      const h = Math.floor(now() / HOUR) - Math.floor(p.fT / HOUR); if (h > 0) { p.fT = now(); if (m && m.funding != null) p.funding -= p.dir * p.qty * p.last * m.funding * Math.min(h, 72); }
+      if (!p.an) p.an = await copyWhy(p, false);
+    }
+    if (w.status !== 'wiped' && copyEq(w) <= 0.5) { for (const p of Object.values(w.pos)) copyCut(w, p, 1, p.last, now()); w.status = 'wiped'; }
+    if (x.removed) { for (const p of Object.values(w.pos)) copyCut(w, p, 1, p.last, now()); w.gone = true; }
+    for (const c of w.fresh) { const a = await copyWhy(c, true); if (a) c.an = { ...a, by: 'rules' }; fs.appendFileSync(COPY_FILE, JSON.stringify({ trader: id, addr: w.addr, ...c }) + '\n'); }
+    // a trade that closed recently is looked at once more when a few hours have passed, to see what price did afterwards
+    for (const c of w.closed.slice(0, 12)) if (!c.again && now() - c.closeT > 4.5 * HOUR) { c.again = true; const a = await copyWhy(c, true); if (a && (!c.an || c.an.by !== 'ai')) c.an = { ...a, by: 'rules' }; }
+    delete w.fresh; w.closed = w.closed.slice(0, 60);
+  }
+  await copyAi(); if (ran) log(`Copy trading: ${ran} trader${ran > 1 ? 's' : ''} · ${Object.values(C).filter(w => !w.gone).map(w => `$${copyEq(w).toFixed(2)} (${Object.keys(w.pos).length} open, ${w.n} closed)`).join(' · ')}`);
+}
+// The AI rewrites up to 2 analyses per run (10 a day) from the same facts, in plain words. Without it, the rule-based text stays.
+async function copyAi() {
+  if (!cfg.openrouterKey || MOCK) return; const day = istDay(now()); if (!ST.aiDay || ST.aiDay.day !== day) ST.aiDay = { day, n: 0, fail: 0, cost: 0 }; if (ST.aiDay.blockedUntil && now() < ST.aiDay.blockedUntil) return; ST.aiDay.copy = ST.aiDay.copy || 0;
+  const todo = Object.values(ST.copy || {}).filter(w => !w.gone).flatMap(w => w.closed.filter(c => c.an && c.an.by === 'rules' && !c.aiTry && now() - c.closeT < 2 * DAY)).sort((a, b) => b.closeT - a.closeT).slice(0, 2);
+  for (const c of todo) {
+    if (ST.aiDay.copy >= 10 || ST.aiDay.n >= aiCap()) return; c.aiTry = 1;
+    try {
+      const ctl = AbortSignal.timeout(45000), r = await fetch(AIP().url + '/chat/completions', { method: 'POST', signal: ctl, headers: { authorization: `Bearer ${cfg.openrouterKey}`, 'content-type': 'application/json', 'x-title': 'Perps Shadow' }, body: JSON.stringify({ model: AIP().model, max_tokens: 900, temperature: 0.3, messages: [
+        { role: 'system', content: 'You explain another trader\'s closed perp trade to a beginner. Use only the facts given, invent nothing, and never claim to know the real reason: write "may have" or "probably". Very simple English, short sentences, no jargon without explaining it. Reply with JSON only: {"influence":"what may have influenced the decision, max 45 words","analysis":"what analysis they probably did, max 45 words","result":"why it won or lost, max 45 words","lesson":"one thing to learn, max 30 words"}' },
+        { role: 'user', content: JSON.stringify({ coin: c.coin, side: c.dir === 1 ? 'long' : 'short', leverage: c.lev, entry: c.their.entry, exit: c.theirExit || c.exit, heldHours: +((c.closeT - c.openT) / HOUR).toFixed(2), won: c.pnl > 0, bestMovePct: c.an.best, worstMovePct: c.an.worst, chartFacts: c.an }) }] }) });
+      ST.aiDay.n++; ST.aiDay.copy++; if (!r.ok) { if ([401, 402, 429].includes(r.status)) return; continue; }
+      const j = await r.json(), tx = (((j.choices || [])[0] || {}).message || {}).content || '', mm = tx.match(/\{[\s\S]*\}/), o = mm && JSON.parse(mm[0]); if (o && ['influence', 'analysis', 'result', 'lesson'].every(k => typeof o[k] === 'string' && o[k].length > 10)) c.an = { ...c.an, influence: o.influence.slice(0, 400), analysis: o.analysis.slice(0, 400), result: o.result.slice(0, 400), lesson: o.lesson.slice(0, 300), by: 'ai' };
+    } catch (e) { ST.aiDay.fail++; }
+  }
+}
+const copyJson = () => ({ t: now(), traders: Object.fromEntries(Object.entries(ST.copy || {}).filter(([, w]) => !w.gone).map(([id, w]) => [id, { eq: copyEq(w), n: w.n, w: w.w, pnl: w.pnl, skipped: w.skipped, status: w.status, real: w.real || null, lag: w.lagN ? w.lagS / w.lagN : null, closed: w.closed,
+  open: Object.values(w.pos).map(p => ({ id: p.id, coin: p.coin, dir: p.dir, lev: p.lev, entry: p.entry, last: p.last, openT: p.openT, margin: p.margin, upnl: p.realised - p.feeIn + p.funding + p.dir * p.qty * (p.last - p.entry), their: p.their, an: p.an })) }])) });
+
 async function runOnce() {
   const T0 = Date.now(), LIMIT = (+process.env.PERPS_BUDGET_MIN || 18) * MIN;
   log(`Perps Shadow brain v${VERSION} — one-shot run · venues ${cfg.venues.join('+')} · TFs ${cfg.timeframes.join(',')}`);
@@ -2022,6 +2160,7 @@ async function runOnce() {
   scanAll();
   try { await processCommands(); } catch (e) { log('commands error', e.message); }
   try { await checkManualTrades(); } catch (e) { log('manual trades error', e.message); }
+  try { await copyRun(T0 + LIMIT + 2 * MIN); } catch (e) { log('copy trading error', e.message); }
   try { await aiReviewSignals(Math.min(150000, Math.max(20000, LIMIT + 4 * MIN - (Date.now() - T0)))); } catch (e) { log('AI review error', e.message); }
   const ist = new Date(now() + 330 * MIN), weekly = ist.getUTCDay() === 0 && ist.getUTCHours() >= 3 && now() - learn.lastRun > 2 * DAY, first = !learn.lastRun && researchCount >= 300;
   const asked = ST.learnRequested; if (asked) delete ST.learnRequested;
