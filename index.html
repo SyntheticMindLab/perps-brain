@@ -2384,12 +2384,13 @@ const newDid = () => Date.now().toString(36) + Math.random().toString(36).slice(
 // ---------- asset / timeframe switching ----------
 async function loadMeta() {
   try {
-    st.coins = [];
+    const bn = loadBinanceMeta();                                           // Binance starts at the same time, it doesn't wait for Hyperliquid
+    st.coins = st.coins.filter(isBN);
     for (const dex of ['', 'xyz']) {
       let d; try { d = await info(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' }); } catch (e) { if (dex) continue; throw e; }
       d[0].universe.forEach((u, i) => { if (u.isDelisted) return; const name = dex && !u.name.includes(':') ? `${dex}:${u.name}` : u.name; st.meta[name] = { ...u, name }; st.ctxs[name] = d[1][i]; st.coins.push(name); });
     }
-    await loadBinanceMeta();
+    await bn;
     const c = st.ctxs[ui.coin]; if (c) { st.mark = +c.markPx; st.funding = +c.funding; st.prevDay = +c.prevDayPx; st.oracle = +c.oraclePx; st.oi = +c.openInterest; }
     if (!st.meta[ui.coin]) ui.coin = 'BTC';
     guard.lev = Math.min(settings.lev, maxLev());
@@ -2518,7 +2519,10 @@ const UI = {
   async switchVenueHere() { if (!isBN(ui.coin) && !st.binOk) await loadBinanceMeta(); UI.toggleVenue(); if (st.sheet === 'trade') renderTicket(); },
   toggleVenue() {
     const cur = venueOf(ui.coin), next = cur === 'pump' ? 'binance' : 'pump';
-    if (next === 'binance' && !st.binOk) { toast('Binance not reachable from this network' + (st.binErr ? ' (' + st.binErr + ')' : '') + ' — retrying'); loadBinanceMeta(); return; }
+    if (next === 'binance' && !st.binOk) {
+      if (!st.binErr) { toast('Loading Binance…'); loadBinanceMeta().then(() => { if (st.binOk) { if (venueOf(ui.coin) === cur) UI.toggleVenue(); } else toast(`Binance not reachable from this network (${st.binErr || 'no answer'}) — retrying`, 5000); }); return; }   // still starting up: wait instead of saying it failed
+      toast('Binance not reachable from this network (' + st.binErr + ') — retrying', 5000); loadBinanceMeta(); return;
+    }
     ui.lastCoin = ui.lastCoin || {}; ui.lastCoin[cur] = ui.coin; save(LS.ui, ui);
     const tw = twinCoin(ui.coin), c = tw || (ui.lastCoin[next] && st.meta[ui.lastCoin[next]] ? ui.lastCoin[next] : (next === 'binance' ? 'BN:BTCUSDT' : 'BTC'));
     setCoin(c); toast(`${VENUE_NAME(c)} · ${dispCoin(c)} — fees, leverage, minimum and funding switched`);
