@@ -403,12 +403,14 @@ const DEFAULTS = {
     scalpOnlyIfProven: true },  // 1m/5m setups only once their after-fee record is positive (combo ON)
   dailySummaryHourIST: 21,
   aggressive: { maxRiskPct: 20 },
+  scalper: { riskPct: 1, maxOpen: 10, holdMin: 30, maxFeeShare: 0.5 },   // the only bot that takes 1m/5m scalps; every scalp is out within 30 minutes
 };
 function readJson(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } }
 function writeJsonAtomic(f, v) { const t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(v)); fs.renameSync(t, f); }
 let cfg = Object.assign({}, DEFAULTS, readJson(CFG_FILE, {}));
 cfg.brain = Object.assign({}, DEFAULTS.brain, cfg.brain || {});
 cfg.aggressive = Object.assign({}, DEFAULTS.aggressive, cfg.aggressive || {});
+cfg.scalper = Object.assign({}, DEFAULTS.scalper, cfg.scalper || {});
 cfg.slippagePct = Object.assign({}, DEFAULTS.slippagePct, cfg.slippagePct || {});
 if (!cfg.key) cfg.key = crypto.randomBytes(9).toString('base64url');
 function saveCfg() { writeJsonAtomic(CFG_FILE, cfg); }
@@ -421,7 +423,8 @@ const AIP = () => { const k = cfg.openrouterKey || ''; const p = k.startsWith('g
   if (process.env.AI_BASE_URL) p.url = process.env.AI_BASE_URL.replace(/\/$/, ''); if (process.env.AI_MODEL) p.model = process.env.AI_MODEL; return p; };      // secrets come from the environment in one-shot mode and are never written to disk
 if (process.env.TELEGRAM_TOKEN) cfg.telegramToken = process.env.TELEGRAM_TOKEN;
 if (process.env.TELEGRAM_CHAT_ID) cfg.telegramChatId = process.env.TELEGRAM_CHAT_ID;
-if (ONCE) { cfg.timeframes = cfg.timeframes.filter(t => t !== '1m'); cfg.maxMarkets = Math.min(cfg.maxMarkets, +(process.env.PERPS_MAX_MARKETS || 60)); }
+if (ONCE) { if (!cfg.timeframes.includes('1m')) cfg.timeframes.unshift('1m');   // 1m candles are fetched anyway for exits; their signals feed the Scalper
+  cfg.maxMarkets = Math.min(cfg.maxMarkets, +(process.env.PERPS_MAX_MARKETS || 60)); }
 const INTERVALS = [...new Set([...cfg.timeframes, ...cfg.timeframes.map(t => HTF[t]), ...cfg.timeframes.map(t => HTF2[t]), '1m'])].sort((a, b) => IV_MS[a] - IV_MS[b]);
 
 // ---------- utils ----------
@@ -962,6 +965,7 @@ function ensureAccounts() {
   if (!A.brain) A.brain = newAccount('brain', 'Brain', 'Confidence-sized, learns weekly, guards on');
   if (!A.aggressive) A.aggressive = newAccount('aggressive', 'Aggressive', 'Your style: up to 20% risk, max leverage, every signal');
   if (!A.flat) A.flat = newAccount('flat', 'Every signal 1%', 'Baseline: 1% risk on every signal');
+  if (!A.scalper) A.scalper = newAccount('scalper', 'Scalper', 'Scalps only: 1m and 5m signals, 1% risk, out within 30 minutes');
   if (!A.research) A.research = newAccount('research', 'Research', 'Research strategies only: 1% risk, ≤3× leverage, 5-of-7 confluence, daily −3% / weekly −6% stops, drawdown brakes');
   const D = cfg.noPauses ? { brain: 'Sizes by confidence, learns every week. Never pauses after losses', research: 'Research rules only: 1% risk per trade, up to 3× leverage, 5 of 7 checks must pass. Never pauses after losses' } : {};
   for (const k in D) if (A[k]) A[k].desc = D[k];
@@ -1134,6 +1138,17 @@ function sizeFor(a, s, m, entry) {
   if (marketClosed(s.kind, s.coin, now())) return { skip: 'real market closed (stocks/commodities)' };
   const fam = famOf(s.setup);
   if (fam === 'baseline') return { skip: 'baseline (research only)', silent: true };
+  if ((s.style === 'Scalp') !== (a.id === 'scalper')) return { skip: a.id === 'scalper' ? 'not a scalp' : 'scalps are left to the Scalper bot', silent: true };   // fees eat ~70% of the risk on a scalp: only one bot tests them
+  if (a.id === 'scalper') {
+    const C = cfg.scalper, feeShare = 2 * f.taker / Math.max(1e-9, sd);
+    if (feeShare > C.maxFeeShare) return { skip: `fees would eat ${Math.round(feeShare * 100)}% of the risk (stop too tight for the fees)` };
+    if (a.positions.length >= C.maxOpen) return { skip: 'max open positions' };
+    const riskUsd = eq * C.riskPct / 100, notional = riskUsd / (sd + 2 * f.taker); let lev = 1;
+    while ((notional / lev > eq * 0.05 || notional / lev > Math.max(0, free) * 0.9) && lev < Math.min(maxLev, liqCap)) lev++;
+    if (notional / lev > Math.max(0, free) * 0.9) return { skip: 'not enough free margin' };
+    if (notional < (s.venue === 'binance' ? 5 : 10)) return { skip: 'size below exchange minimum' };
+    return { riskUsd: notional * (sd + 2 * f.taker), lev, notional, margin: notional / lev, tier: { name: 'Scalp 1%', explore: false, mult: 1 }, liq: Engine.liqPrice(entry, s.dir, lev, maxLev) };
+  }
   const rm = rmode(a.id);   // research-call switch: own = only own signals · only = only research calls · both = run side by side
   if ((rm === 'only' && fam !== 'research') || (rm === 'own' && fam === 'research' && a.id !== 'research')) return { skip: 'other strategy family', silent: true };
   if (a.id === 'research') return sizeResearch(a, s, m, entry, f, sd, eq, free, maxLev);
@@ -1392,6 +1407,7 @@ function processCoin(m) {
       const liqHit = p.dir === 1 ? b.low <= p.liq && p.liq > tr.stop : b.high >= p.liq && p.liq < tr.stop;
       if (liqHit) { tr.checkedTo = b.timestamp + MIN; p.liquidated = true; trFill(tr, tr.left, p.liq, false, 'LIQUIDATED', b.timestamp + MIN); break; }
       tr.checkedTo = b.timestamp + MIN; tr1m(tr, b); if (tr.done) break;
+      if (a.id === 'scalper' && b.timestamp + MIN - p.openT >= cfg.scalper.holdMin * MIN) { trFill(tr, tr.left, b.close, false, '30 min limit', b.timestamp + MIN); break; }
     }
     if (!tr.done && nowT - p.openT > holdMax(p.tf) && m.cur1m && !marketClosed(p.kind, p.coin, nowT)) trFill(tr, tr.left, m.cur1m.close, false, 'Time limit', nowT);
     settle(a, p, tr.exitT || nowT);
@@ -1670,6 +1686,8 @@ function familyStats() {
 function learningJson() {
   const wl = (W) => W ? FEATS.map(f => ({ key: f, label: FEAT_LABEL[f], w: W[f] || 0 })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)) : null;
   return { lastRun: learn.lastRun, changes: learn.changes.slice(0, 80), rules: learn.rules, champ: wl(learn.weights.champ), chal: wl(learn.weights.chal), chalBirth: learn.chalBirth,
+    impact: (() => { const W = {}; for (const id of ['brain', 'flat', 'research', 'aggressive', 'scalper']) { let L = []; try { L = fs.readFileSync(path.join(DIR, `trades-${id}.jsonl`), 'utf8').split('\n').filter(Boolean).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }); } catch (e) { } for (const c of L) { if (!c || !c.closeT || !Number.isFinite(c.r)) continue; const o = ((W[istWeek(c.closeT)] = W[istWeek(c.closeT)] || {})[id] = W[istWeek(c.closeT)][id] || { n: 0, r: 0 }); o.n++; o.r += c.r; } }   // did learning change anything? Brain uses it, Flat never does
+      return { weeks: Object.entries(W).sort((x, y) => x[0] < y[0] ? -1 : 1).map(([week, v]) => ({ week, ...Object.fromEntries(Object.entries(v).map(([id, o]) => [id, { n: o.n, avgR: +(o.r / o.n).toFixed(3) }])) })), runs: [...new Set(learn.changes.map(c => istDay(c.t)))].sort() }; })(),
     exitChoice: learn.exitChoice, reviews: learn.reviews.slice(0, 10), aiEnabled: !!cfg.openrouterKey, minRecords: 300, research: researchCount,
     aiSignals: { enabled: !!(cfg.openrouterKey && cfg.aiSignals), model: AIP().model, today: ST.aiDay || null, dailyMax: aiCap(), freeTier: aiFree,
       stats: Object.fromEntries(Object.entries(AISTAT).map(([k, a]) => [k, { n: a.n, win: a.n ? +(a.w / a.n).toFixed(3) : null, avgR: a.n ? +(a.sum / a.n).toFixed(3) : null }])) } };
@@ -1944,23 +1962,45 @@ const tradeOwner = (t) => t.by || (t._by && !['Brain', 'Someone'].includes(t._by
 // The two-person battle. The app works the scores out from the trades themselves; the server only announces a finished week or month in Activity.
 // Same rules as the app: $100 every Monday + top-ups (max $100 a month), everything carried forward, score = profit after fees ÷ money available in the period, 3 closed trades for a week, 10 for a month.
 const SEASON0 = Date.parse('2026-12-20T01:40:00+05:30');
+// ----- battle rules shared by the app and the server: keep both copies the same -----
+const FRIENDS0 = Date.parse('2026-12-24T23:00:00+05:30');      // players who were in the room before this, and did not come through an invite, are the founders
+const RULES2 = Date.parse('2026-12-21T00:00:00+05:30');        // from week 2 on, the score also counts the biggest fall, habits and steady days
+const BT_DAYS = { week: 2, month: 5 };                          // a week needs trades closed on 2 different days, a month on 5
+const wkStart = (t) => { const n = new Date(t + 19800000), d = (n.getUTCDay() + 6) % 7; return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - d) - 19800000; };
+function grantTimes(s, b) { const L = []; if (!(s < b)) return L; L.push(s); for (let t = wkStart(s) + 6048e5; t < b && L.length < 2000; t += 6048e5) L.push(t); return L; }   // the $100s: one when you start, then every Monday 12 AM
+const grantsFrom = (s, a, b, cash) => grantTimes(s, b).filter(t => t >= a).length * cash;
+function bScore(L, put, floating, min, minDays, newRules, dayOf) {   // L: closed trades of the period, oldest first · put: the money for the period
+  const n = L.length, pnl = L.reduce((s, t) => s + t.pnl, 0) + (floating || 0), ret = pnl / put * 100;
+  let e = put, pk = put, dd = 0; for (const v of [...L.map(t => t.pnl), floating || 0]) { e += v; pk = Math.max(pk, e); if (pk > 0) dd = Math.max(dd, (pk - e) / pk); } dd = Math.min(100, dd * 100);
+  const D = new Map(); for (const t of L) { const d = dayOf(t.closeTime || t.exitTime || 0); D.set(d, (D.get(d) || 0) + t.pnl); }
+  const green = [...D.values()].filter(v => v > 0).length, gw = L.filter(t => t.pnl > 0).reduce((s, t) => s + t.pnl, 0), gl = -L.filter(t => t.pnl < 0).reduce((s, t) => s + t.pnl, 0), pf = gl > 0 ? gw / gl : gw > 0 ? 99 : null;
+  if (!newRules) return { n, pnl, ret, dd, days: D.size, green, pf, score: ret, ok: n >= min, parts: null };
+  const risk = (t) => (t.plan && t.plan.riskUsd) || t.riskUsd || 0;
+  const big = L.filter(t => risk(t) > 0.05 * put).length, liq = L.filter(t => t.reasonOut === 'LIQUIDATED' || (t.closes || []).some(c => c.why === 'LIQUIDATED')).length;
+  const wide = L.filter(t => (t.mods || []).some(m => m.what === 'stop' && m.from != null && m.to != null && (m.to - m.from) * t.dir < 0 && !/TP1|trail|Brain/i.test(m.by || ''))).length;
+  const parts = { ret, fall: -dd / 2, days: Math.min(5, green), pf: pf != null && pf >= 1.5 && n >= 5 ? 2 : 0, big: -2 * big, wide: -2 * wide, liq: -5 * liq, nBig: big, nWide: wide, nLiq: liq };
+  return { n, pnl, ret, dd, days: D.size, green, pf, score: ret + parts.fall + parts.days + parts.pf + parts.big + parts.wide + parts.liq, ok: n >= min && D.size >= minDays, parts };
+}
+// ----- end of shared battle rules -----
 async function arenaUpdate() {
   if (!fbBase() || MOCK) return;
   const t = now(), cur = { week: istWeek(t), month: istDay(t).slice(0, 7) }, old = ST.battle; ST.battle = cur;
   if (!old || (old.week === cur.week && old.month === cur.month)) return;
   let T, U, P; try { [T, U, P] = [(await fbFetch('/trades')).j || {}, (await fbFetch('/topups')).j || {}, (await fbFetch('/players')).j || {}]; } catch (e) { ST.battle = old; throw e; }
   const who = new Map(), W0 = (ms) => Date.parse(istWeek(ms) + 'T00:00:00+05:30'), CT = (x) => x.closeTime || x.exitTime || 0;
-  const gave = (a, b) => { let n = 0; for (let s = W0(SEASON0); Math.max(s, SEASON0) < b; s += 7 * DAY) if (Math.max(s, SEASON0) >= a) n++; return n * 100; };   // $100 at the start of every week
   const topped = (k, a, b) => { const m = {}; let s = 0; for (const u of Object.values(U).filter(u => u && u.type === 'add' && u.key === k).sort((p, q) => p.t - q.t)) { const v = Math.max(0, Math.min(100 - (m[u.month] || 0), +u.amt || 0)); m[u.month] = (m[u.month] || 0) + v; if (u.t >= a && u.t < b) s += v; } return s; };
-  for (const p of Object.values(P)) if (p && p.name) who.set(pKey(p.name), { name: canonName(p.name), L: [] });
+  const founder = (k) => { const p = P[k]; return p ? !p.inv && (p.since || 0) < FRIENDS0 && !p.no : now() < FRIENDS0 || Object.values(T).some(x => x && !x.legacy && tradeOwner(x) && pKey(tradeOwner(x)) === k && placedOf(x) < FRIENDS0); };
+  const startOf = (k) => founder(k) ? SEASON0 : P[k] && P[k].ok === true ? (P[k].okAt || P[k].since) : Infinity, fromOf = (k) => founder(k) ? SEASON0 : P[k] && P[k].ok === true && P[k].battle ? P[k].battle : null;
+  for (const [k, p] of Object.entries(P)) if (p && p.name) who.set(pKey(p.name), { name: canonName(p.name), L: [] });
   for (const x of Object.values(T)) { if (!x || x.deleted || x.legacy || x.status !== 'CLOSED' || !Number.isFinite(x.pnl) || placedOf(x) < SEASON0) continue; capLev(x, true); const o = tradeOwner(x); if (!o) continue; const k = pKey(o); if (!who.has(k)) who.set(k, { name: canonName(o), L: [] }); who.get(k).L.push(x); }
   for (const [type, min] of [['week', 3], ['month', 10]]) {
     if (!old[type] || old[type] === cur[type]) continue;
     const inP = (ms) => type === 'week' ? istWeek(ms) === old.week : istDay(ms).slice(0, 7) === old.month;
     const t0 = Date.parse((type === 'week' ? old.week : old.month + '-01') + 'T00:00:00+05:30'), t1 = type === 'week' ? t0 + 7 * DAY : Date.parse(istDay(t0 + 32 * DAY).slice(0, 7) + '-01T00:00:00+05:30');
-    const rows = [...who].map(([k, w]) => { const L = w.L.filter(x => inP(x.closeTime || x.exitTime || 0)), put = Math.max(1, gave(0, t1) + topped(k, 0, t1) + w.L.filter(x => CT(x) < t0).reduce((s, x) => s + x.pnl, 0)), pnl = L.reduce((s, x) => s + x.pnl, 0); return { name: w.name, n: L.length, pnl, ret: pnl / put * 100, ok: L.length >= min }; }).filter(r => r.n).sort((a, b) => b.ok - a.ok || b.ret - a.ret);
-    if (!rows.length) continue; const f = (r) => `${r.name} ${r.ret >= 0 ? '+' : '−'}${Math.abs(r.ret).toFixed(2)}% (${r.n} trades)`, win = rows.find(r => r.ok);
-    await fbFetch('/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: { '.sv': 'timestamp' }, by: 'Brain', text: `${win ? `🏆 ${win.name} won the ${type}` : `The ${type} ended, nobody had ${min} closed trades`}: ${rows.map(f).join(' · ')}` }) });
+    const rows = [...who].filter(([k]) => fromOf(k) != null && fromOf(k) < t1).map(([k, w]) => { const L = w.L.filter(x => CT(x) >= Math.max(t0, fromOf(k)) && CT(x) < t1).sort((a, b) => CT(a) - CT(b)), put = Math.max(1, grantsFrom(startOf(k), 0, t1, 100) + topped(k, 0, t1) + w.L.filter(x => CT(x) < t0).reduce((s, x) => s + x.pnl, 0));
+      return { name: w.name, ...bScore(L, put, 0, min, BT_DAYS[type], t1 > RULES2, istDay) }; }).filter(r => r.n).sort((a, b) => b.ok - a.ok || b.score - a.score);
+    if (!rows.length) continue; const f = (r) => `${r.name} ${r.parts ? (r.score >= 0 ? '+' : '−') + Math.abs(r.score).toFixed(1) + ' pts, ' : ''}${r.ret >= 0 ? '+' : '−'}${Math.abs(r.ret).toFixed(2)}% (${r.n} trades)`, win = rows.find(r => r.ok);
+    await fbFetch('/activity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: { '.sv': 'timestamp' }, by: 'Brain', text: `${win ? `🏆 ${win.name} won the ${type}` : `The ${type} ended, nobody qualified (${min} closed trades on ${BT_DAYS[type]} days)`}: ${rows.map(f).join(' · ')}` }) });
     log(`Battle ${type} ${old[type]} settled: ${rows.map(f).join(' · ')}`);
   }
 }
@@ -2114,9 +2154,9 @@ async function copyWhy(p, closed) {
 }
 function copyCut(w, p, frac, price, t) {                                    // sell part (or all) of a copy
   (p.ev = p.ev || []).push({ t, px: price, b: p.dir === 1 ? 0 : 1 }); if (p.ev.length > 60) p.ev.splice(1, 1);
-  const q = p.qty * frac, fee = q * price * fees(p.coin).taker, share = p.funding * frac; w.cash += p.dir * q * (price - p.entry) - fee + share; p.realised += p.dir * q * (price - p.entry) - fee + share; p.funding -= share; p.outV += q * price; p.outQ += q; p.qty -= q;
+  const q = p.qty * frac, fee = q * price * fees(p.coin).taker, share = p.funding * frac; p.feeOut = (p.feeOut || 0) + fee; p.fundPaid = (p.fundPaid || 0) + share; w.cash += p.dir * q * (price - p.entry) - fee + share; p.realised += p.dir * q * (price - p.entry) - fee + share; p.funding -= share; p.outV += q * price; p.outQ += q; p.qty -= q;
   if (p.qty > p.maxQty * 1e-6 && frac < 1) return null;
-  const c = { id: p.id, coin: p.coin, dir: p.dir, lev: p.lev, entry: p.entry, exit: p.outV / p.outQ, openT: p.openT, closeT: t, pnl: p.realised - p.feeIn, margin: p.margin, their: p.their, theirExit: p.theirExit, ev: p.ev || null, an: p.an, fund0: p.fund0 };
+  const c = { id: p.id, coin: p.coin, dir: p.dir, lev: p.lev, entry: p.entry, exit: p.outV / p.outQ, openT: p.openT, closeT: t, pnl: p.realised - p.feeIn, margin: p.margin, qty: p.maxQty, fees: p.feeIn + (p.feeOut || 0), fund: p.fundPaid || 0, k: p.k, their: p.their, theirExit: p.theirExit, ev: p.ev || null, an: p.an, fund0: p.fund0 };
   delete w.pos[p.coin]; w.closed.unshift(c); w.n++; if (c.pnl > 0) w.w++; w.pnl += c.pnl; w.fresh.push(c); return c;
 }
 function copyAdd(w, coin, dir, theirSz, price, theirPx, t, k, lev) {         // open, or add to, a copy
@@ -2197,7 +2237,7 @@ async function copyAi() {
   }
 }
 const copyJson = () => ({ t: now(), traders: Object.fromEntries(Object.entries(ST.copy || {}).filter(([, w]) => !w.gone).map(([id, w]) => [id, { eq: copyEq(w), n: w.n, w: w.w, pnl: w.pnl, skipped: w.skipped, status: w.status, real: w.real || null, lag: w.lagN ? w.lagS / w.lagN : null, closed: w.closed,
-  open: Object.values(w.pos).map(p => ({ id: p.id, coin: p.coin, dir: p.dir, lev: p.lev, entry: p.entry, last: p.last, openT: p.openT, qty: p.qty, margin: p.margin, upnl: p.realised - p.feeIn + p.funding + p.dir * p.qty * (p.last - p.entry), their: p.their, ev: p.ev || null, prot: p.prot || null, an: p.an })) }])) });
+  open: Object.values(w.pos).map(p => ({ id: p.id, coin: p.coin, dir: p.dir, lev: p.lev, entry: p.entry, last: p.last, openT: p.openT, qty: p.qty, maxQty: p.maxQty, k: p.k, fees: p.feeIn + (p.feeOut || 0), fund: p.funding + (p.fundPaid || 0), margin: p.margin, upnl: p.realised - p.feeIn + p.funding + p.dir * p.qty * (p.last - p.entry), their: p.their, ev: p.ev || null, prot: p.prot || null, an: p.an })) }])) });
 
 async function runOnce() {
   const T0 = Date.now(), LIMIT = (+process.env.PERPS_BUDGET_MIN || 18) * MIN;

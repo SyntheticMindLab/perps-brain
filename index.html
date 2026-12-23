@@ -100,6 +100,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .row span:first-child{color:var(--muted)}
 .row b{font-weight:800;text-align:right}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cpf{gap:4px 12px;margin-top:6px;font-size:12px}.cpf>div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);padding:2px 0}.cpf span{color:var(--muted)}.cpf .muted{font-weight:400;font-size:10.5px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .field label{display:block;font-size:10.5px;color:var(--muted);font-weight:700;margin-bottom:3px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--panel2);padding:3px;border-radius:11px;border:1px solid var(--line)}
@@ -118,6 +119,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .ma-line{position:absolute;left:6px;right:70px;top:3px;z-index:4;pointer-events:none;font-size:11px;font-weight:600;display:flex;flex-wrap:wrap;gap:0 10px;zoom:var(--ui);font-variant-numeric:tabular-nums;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}
 .ma-sub{position:absolute;left:6px;z-index:4;pointer-events:none;font-size:11px;font-weight:600;zoom:var(--ui);font-variant-numeric:tabular-nums;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}
 .mk-tgl{position:absolute;left:6px;z-index:5;display:flex;align-items:center;gap:5px;height:30px;padding:0 9px 0 7px;border-radius:8px;background:rgba(39,45,53,.82);border:1px solid rgba(255,255,255,.12);color:#eaecef;font-size:11.5px;font-weight:600;zoom:var(--ui)}.mk-tgl::after{content:'';position:absolute;inset:-7px}.mk-tgl svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.mk-tgl.off{color:#b7bdc6}
+.focus-chip{cursor:pointer;padding:0 4px 0 9px}.focus-chip i{font-style:normal;padding:0 8px;margin-left:2px;border-left:1px solid rgba(255,255,255,.15);color:var(--muted);line-height:30px}.focus-chip::after{display:none}
 .ghost-bar{position:absolute;z-index:5;left:6px;right:76px;top:40px;display:flex;align-items:center;gap:6px;background:rgba(39,45,53,.92);border:1px solid #5aa2ff66;border-radius:8px;padding:2px 2px 2px 9px;font-size:12px;zoom:var(--ui)}#ghostTxt{display:flex;justify-content:space-between;gap:8px;flex:1;min-width:0}#ghostTxt i{font-style:normal;color:var(--dim);font-size:11px}#ghostTxt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ghost-bar button{width:36px;height:34px;flex:none;background:none;color:#b7bdc6;font-size:14px}.mk-tgl[hidden],.ghost-bar[hidden]{display:none}
 .cbox{position:absolute;z-index:5;top:24px;left:6px;width:142px;background:rgba(39,45,53,.88);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:5px 7px;font-size:11.5px;line-height:1.55;zoom:var(--ui);font-variant-numeric:tabular-nums}
 .cbox[hidden]{display:none}.cbox.r{left:auto;right:76px}.cbox div{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}.cbox span{color:#b7bdc6}
@@ -156,6 +158,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .bt-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
 .bt-row.me{border-color:var(--blue)}.bt-row.first{border-color:#f5c542;background:linear-gradient(90deg,rgba(245,197,66,.12),var(--panel2) 60%)}.bt-row.wait{opacity:.72}
 .bt-pos{font-size:17px;font-weight:900;text-align:center}.bt-name{font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.bt-ret{font-size:19px;font-weight:900;text-align:right}
+.bt-why{grid-column:1/4;font-size:12px;margin-top:4px}.bt-why summary{cursor:pointer;color:var(--muted)}.bt-why .row{padding:2px 0}
 .bt-st{grid-column:2/4;display:flex;flex-wrap:wrap;gap:2px 12px;font-size:11.5px;color:var(--muted)}.bt-st b{color:var(--text)}
 .vs{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center}.vs .n{font-weight:800;font-size:13px}.vs .r{font-size:20px;font-weight:900}.vs .x{color:var(--muted);font-weight:900}
 /* guide */
@@ -402,6 +405,7 @@ pre.rules{background:var(--bg);border:1px solid var(--line);border-radius:8px;pa
       <div class="ma-line" id="maLine"></div>
       <div class="cbox" id="cbox" hidden></div>
       <button class="mk-tgl" id="mkTgl" hidden onclick="UI.toggleMarks()"></button>
+      <div class="mk-tgl focus-chip" id="focusChip" hidden></div>
       <div class="ghost-bar" id="ghostBar" hidden><span id="ghostTxt"></span><button onclick="UI.ghostOff()" aria-label="Remove this trade from the chart">✕</button></div>
       <div class="draw-hint" id="drawHint"></div>
       <div class="swatches" id="swatches" hidden></div>
@@ -1606,8 +1610,16 @@ async function getBars({ type, timestamp, symbol, callback }) {
 const LC = { res: '#ff8a3d', sup: '#22d3ee', up: '#a3e635', down: '#f472b6', pat: '#e9edf3' };
 const SWATCH = ['#34d399', '#5aa2ff', '#f5b942', '#ff8a3d', '#22d3ee', '#a3e635', '#f472b6', '#b48cff', '#e9edf3'];
 const PATTERN_ID = { 'Double top': 'double-top', 'Double bottom': 'double-bottom', 'Triangle — squeeze': 'sym-triangle', 'Ascending triangle': 'asc-triangle', 'Descending triangle': 'desc-triangle', 'Rising wedge': 'rising-wedge', 'Falling wedge': 'falling-wedge', 'Rising channel': 'channel', 'Falling channel': 'channel', 'Head & shoulders': 'head-shoulders', 'Inverse head & shoulders': 'inv-head-shoulders' };
+// Focus: on 1s–5m charts (or when switched on) the chart keeps only what matters next. Nothing is thrown away: the chip lists what is hidden.
+const focusOn = () => ui.focus === 'on' || (ui.focus !== 'off' && ['1s', '1m', '3m', '5m'].includes(ui.tf));
+function focusChip() {
+  const b = $('focusChip'); if (!b || !chart) return; const F = focusOn(), H = st.focusHidden || [];
+  b.hidden = !!st.quick || (!F && ui.focus !== 'off') || (!F && !['1s', '1m', '3m', '5m'].includes(ui.tf)); if (b.hidden) return;
+  const h = F ? `<span onclick="UI.focusList()">🎯 Focus${H.length ? ` · ${H.length} hidden` : ''}</span><i onclick="UI.focus(0)" aria-label="Show everything">✕</i>` : `<span onclick="UI.focus(1)">🎯 Turn on Focus</span>`;
+  if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; } const s = chart.getSize('candle_pane', 'main'); if (s) b.style.top = (s.top + s.height) / uiScale() - 74 + 'px';
+}
 function drawAutoLines() {
-  if (!chart) return; bulkRemove(['auto']); if (!ui.ind.auto) return;
+  if (!chart) return; bulkRemove(['auto']); st.focusHidden = []; st.lvNear = {}; const FO = focusOn(); if (FO && ui.ind.marks) st.focusHidden.push('Signal marks'); setTimeout(focusChip, 0); if (!ui.ind.auto) return;
   const all = chart.getDataList(); if (all.length < 60) return;
   const bars = all.slice(-300), n = bars.length, k = n > 200 ? 4 : 3, last = bars[n - 1].close;
   let atr = 0; for (let i = n - 14; i < n; i++) atr += Math.max(bars[i].high - bars[i].low, Math.abs(bars[i].high - bars[i - 1].close), Math.abs(bars[i].low - bars[i - 1].close)); atr /= 14;
@@ -1621,7 +1633,11 @@ function drawAutoLines() {
   for (const p of piv) { const c = cl[cl.length - 1]; if (c && p.v - c.top <= 0.35 * atr) { c.list.push(p); c.top = p.v; } else cl.push({ list: [p], top: p.v }); }
   const lv = cl.filter(c => c.list.length >= 2).map(c => ({ v: c.list.reduce((a, p) => a + p.v, 0) / c.list.length, n: c.list.length }));
   const res = lv.filter(l => l.v > last).sort((a, b) => a.v - b.v).slice(0, 3), sup = lv.filter(l => l.v <= last).sort((a, b) => b.v - a.v).slice(0, 3);
-  const ts = all[all.length - 1].timestamp, mk = (o) => chart.createOverlay({ groupId: 'auto', lock: true, zLevel: 1, ...o });
+  const ts = all[all.length - 1].timestamp, mk0 = (o) => chart.createOverlay({ groupId: 'auto', lock: true, zLevel: 1, ...o });
+  const mk = (o) => { if (FO && o.name !== 'tradeLevel') { st.focusHidden.push(o.name === 'patternNote' ? 'Pattern: ' + o.extendData : 'Trend line'); return; } return mk0(o); };
+  if (FO) { const t = openTrade(), near = t ? [['ENTRY', t.entry], ['STOP', t.stop], ['TP1', t.tpMode === 'plan' && !t.tp1Done ? t.tp1 : null], ['TP2', t.tpMode === 'plan' ? t.tp2 : t.tp]].filter(x => x[1] > 0) : [];
+    const take = (L, word) => { const out = []; for (const l of L) { const hit = near.find(x => Math.abs(x[1] - l.v) <= 0.3 * atr); if (hit) { st.lvNear[hit[0]] = `${word} ×${l.n}`; continue; } if (out.length < 1) out.push(l); else st.focusHidden.push(`${word} ×${l.n} at ${fp(l.v)}`); } return out; };
+    res.splice(0, res.length, ...take(res, 'Resistance')); sup.splice(0, sup.length, ...take(sup, 'Support')); }
   res.forEach(l => mk({ name: 'tradeLevel', points: [{ timestamp: ts, value: l.v }], extendData: { label: `Resistance ×${l.n}`, color: LC.res, noChip: true, solid: true, thin: true } }));
   sup.forEach(l => mk({ name: 'tradeLevel', points: [{ timestamp: ts, value: l.v }], extendData: { label: `Support ×${l.n}`, color: LC.sup, noChip: true, solid: true, thin: true } }));
   // trend lines through the last two rising lows / falling highs
@@ -1651,6 +1667,7 @@ function drawAutoLines() {
 }
 const throttledAutoLines = throttle(() => drawAutoLines(), 30000);
 function onInitData() {
+  if (st.focusWas !== undefined && st.focusWas !== focusOn()) applyIndicators();
   if (ui.tf === '1s') st.barsOf = ui.coin + '|1s';
   const key = ui.coin;
   if (st.restoredFor !== key) { restoreDrawings(); st.restoredFor = key; }
@@ -1679,7 +1696,7 @@ function applyIndicators() {
   if (ui.ind.ema200) { p.push(200); cols.push('#94a3b8'); }
   if (p.length) chart.createIndicator({ name: 'EMA', calcParams: p, paneId: 'candle_pane', styles: { lines: cols.map(c => ({ color: c, size: 1.4 })) } }, true);
   if (ui.ind.bb) chart.createIndicator({ name: 'BOLL', calcParams: [20, 2], paneId: 'candle_pane', styles: { lines: [{ color: 'rgba(180,140,255,.8)', size: 1 }, { color: 'rgba(180,140,255,.5)', size: 1 }, { color: 'rgba(180,140,255,.8)', size: 1 }] } }, true);
-  if (ui.ind.marks) chart.createIndicator({ name: 'SIGNALS', paneId: 'candle_pane' }, true);
+  if (ui.ind.marks && !focusOn()) chart.createIndicator({ name: 'SIGNALS', paneId: 'candle_pane' }, true); st.focusWas = focusOn();
   if (ui.ind.rsi) { chart.createIndicator({ name: 'PRSI', paneId: 'rsi_pane' }); chart.setPaneOptions({ id: 'rsi_pane', height: Math.round(84 * uiScale()), minHeight: 50 }); }
   if (ui.ind.vol) { chart.createIndicator({ name: 'VOL', calcParams: [20], paneId: 'vol_pane' }); chart.setPaneOptions({ id: 'vol_pane', height: Math.round(64 * uiScale()), minHeight: 40 }); }
 }
@@ -2139,9 +2156,10 @@ const Sync = (() => {
   const SH = Object.assign({ t: {}, d: {}, room: '' }, load(SHK, {}));   // last version Firebase holds, per item (to spot local changes)
   const Q = new Map(Object.entries(load(QK, {})));                       // writes waiting to reach Firebase (survive reloads and offline time)
   let es = null, base = '', state = 'off', detail = '', ready = false, draining = false, retryT = null, dirtyT = false, dirtyD = false, uiT = null, connT = null;
-  let ACT = [], PL = load('perps_v5_players', {}), TU = load('perps_v6_topups', {}), CP = load('ps_copy', {}), CL = load('ps_copylog', {});   // activity feed (oldest first), players, battle data from the bot
+  let INV = load('ps_inv_list', {}), ACT = [], PL = load('perps_v5_players', {}), TU = load('perps_v6_topups', {}), CP = load('ps_copy', {}), CL = load('ps_copylog', {});   // activity feed (oldest first), players, battle data from the bot
   const me = () => (settings.userName || '').trim() || 'Someone';
-  function gotPlayers(v) { PL = v || {}; save('perps_v5_players', PL); dirtyT = true; }
+  function gotPlayers(v) { const was = amPending(); PL = v || {}; save('perps_v5_players', PL); dirtyT = true; if (was && !amPending() && meKey()) { toast('You are approved: your trades now sync', 5000); drain(); } friendsPing(); }
+  function gotInv(v) { INV = v || {}; save('ps_inv_list', INV); }
   function gotTopups(v) { for (const k in TU) if (!(v && v[k]) && !Q.has('/topups/' + k)) delete TU[k]; Object.assign(TU, v || {}); save('perps_v6_topups', TU); dirtyT = true; if (st.sheet === 'lab' && lbTab === 'battle') renderLab(); }
   function addTopup(x) { const id = x.type === 'out' ? `out_${x.key}_${x.month}` : 'a' + Date.now() + Math.floor(Math.random() * 1000); if (x.type === 'out' && TU[id]) return false; TU[id] = x; save('perps_v6_topups', TU); upload('/topups/' + encodeURIComponent(id), x); return true; }
   const keep = (cur, v, path, key) => { for (const k in cur) if (!(v && v[k]) && !Q.has(path + '/' + k)) delete cur[k]; for (const k in v || {}) if (!Q.has(path + '/' + k)) cur[k] = v[k]; save(key, cur); if (st.sheet === 'lab' && lbTab === 'copy' && !document.activeElement.closest('#lbBody')) renderLab(); };
@@ -2149,7 +2167,7 @@ const Sync = (() => {
   function putCopy(id, x) { CP[id] = x; save('ps_copy', CP); upload('/copy/' + encodeURIComponent(id), x); }
   function putLog(id, x) { CL[id] = x; save('ps_copylog', CL); upload('/copylog/' + encodeURIComponent(id), x); }
   async function publishMe() {                                              // only the name: a phone and a PC of the same person share one entry
-    if (!ok() || !base || !meKey()) return; const v = { name: canonName(settings.userName), since: (PL[meKey()] && PL[meKey()].since) || Date.now() };
+    if (!ok() || !base || !meKey()) return; const old = PL[meKey()] || {}, inv = localStorage.getItem('ps_join_inv'), v = { ...old, name: canonName(settings.userName), since: old.since || Date.now(), ...(inv && !old.since ? { inv } : {}) };
     if (JSON.stringify(clean(PL[meKey()])) === JSON.stringify(clean(v))) return; upload('/players/' + encodeURIComponent(meKey()), v); PL[meKey()] = v; save('perps_v5_players', PL);
   }
   const ok = () => !!(settings.fbUrl && (settings.room || '').trim().length >= 6);
@@ -2188,7 +2206,8 @@ const Sync = (() => {
     if (draining || !ok() || !base) return; draining = true;
     try {
       while (Q.size) {
-        const [path, value] = Q.entries().next().value;
+        const hold = amPending() && meKey(), nx = [...Q.entries()].find(([p]) => !hold || p === '/players/' + encodeURIComponent(meKey())); if (!nx) break;   // waiting for approval: only the join request goes out
+        const [path, value] = nx;
         const r = await fetch(url(path), { method: value === null ? 'DELETE' : 'PUT', body: value === null ? undefined : JSON.stringify(value) });
         if (!r.ok) { const e = await errText(r); setStatus('error', /permission/i.test(e) ? 'Firebase refused the write — check the database Rules (see below)' : e); throw new Error(e); }
         if (Q.get(path) === value) Q.delete(path); saveShadow();
@@ -2293,7 +2312,7 @@ const Sync = (() => {
     for (const k of Object.keys(SH.d)) { const c = k.slice(0, k.indexOf('|')), did = k.slice(c.length + 1); if (!rd[c] || !(did in rd[c])) delete SH.d[k]; }
     for (const id in rt) applyTrade(id, rt[id]);
     for (const c in rd) for (const did in rd[c]) applyDraw(c, did, rd[c][did]);
-    gotPlayers(room.players); gotTopups(room.topups); gotCopy(room.copy); gotLog(room.copylog);
+    gotPlayers(room.players); gotInv(room.invites); gotTopups(room.topups); gotCopy(room.copy); gotLog(room.copylog);
     ACT = []; const ra = room.activity || {}; for (const k in ra) addActivity(k, ra[k], false);
     const ks = Object.keys(ra).sort((a, b) => (ra[a].t || 0) - (ra[b].t || 0));
     if (ks.length > 450) ks.slice(0, ks.length - 400).forEach(k => fetch(url('/activity/' + k), { method: 'DELETE' }).catch(() => {}));   // keep the feed small
@@ -2313,6 +2332,7 @@ const Sync = (() => {
       else refetch(dPath(seg[1], seg[2]), v => applyDraw(seg[1], seg[2], v));
     } else if (seg[0] === 'players') { if (seg.length === 1) gotPlayers(data); else refetch('/players', gotPlayers); }
     else if (seg[0] === 'topups') { if (seg.length === 1) gotTopups(data); else refetch('/topups', gotTopups); }
+    else if (seg[0] === 'invites') { if (seg.length === 1) gotInv(data); else refetch('/invites', gotInv); }
     else if (seg[0] === 'copy') { if (seg.length === 1) gotCopy(data); else refetch('/copy', gotCopy); }
     else if (seg[0] === 'copylog') { if (seg.length === 1) gotLog(data); else refetch('/copylog', gotLog); }
     else if (seg[0] === 'activity') {
@@ -2377,7 +2397,7 @@ const Sync = (() => {
   window.addEventListener('online', () => { if (ok()) { if (!es || es.readyState === 2) connect(); drain(); } });
 
   async function command(c) { const r = await fetch(url('/cmd'), { method: 'POST', body: JSON.stringify({ ...c, t: { '.sv': 'timestamp' }, by: me() }) }); if (!r.ok) throw new Error(await errText(r)); act(`asked the brain: ${c.type === 'toggleRule' ? 'turn ' + (c.on ? 'ON' : 'OFF') + ' an avoid rule' : c.type === 'learnNow' ? 'run learning now' : c.type === 'researchCopy' ? `let ${c.acct} trade ${{ only: 'research calls only', both: 'both kinds of calls' }[c.mode] || 'its own signals only'}` : 'write a coach note'}`); }
-  return { fixOld, command, publishMe, get players() { return PL; }, get topups() { return TU; }, get copy() { return CP; }, get copylog() { return CL; }, putCopy, putLog, addTopup, act, connect, flushTrades, flushDrawings, statusText, setStatus, get activity() { return ACT; }, get state() { return state; }, ok };
+  return { fixOld, command, publishMe, upload, get invites() { return INV; }, get players() { return PL; }, get topups() { return TU; }, get copy() { return CP; }, get copylog() { return CL; }, putCopy, putLog, addTopup, act, connect, flushTrades, flushDrawings, statusText, setStatus, get activity() { return ACT; }, get state() { return state; }, ok };
 })();
 const newDid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -2790,15 +2810,83 @@ const addsOf = (k, mo) => { const kk = k === 'me' ? meKey() || 'me' : k; return 
 const addedIn = (k, mo) => Math.min(ADD_MAX, addsOf(k, mo).reduce((a, x) => a + (+x.amt || 0), 0));
 function walletOf(k) {                                                     // k: 'me' or a person key
   const L = trades.filter(t => inSeason(t) && byWho(k)(t)), done = L.filter(t => t.status === 'CLOSED' && isFinite(t.pnl)), closed = done, open = L.filter(isPos), wait = L.filter(t => t.status === 'PENDING'), end = Date.now() + 1;
-  const weekly = grants(0, end), added = addedBetween(k, 0, end), put = weekly + added, pnl = closed.reduce((a, t) => a + t.pnl, 0), cashNow = put + pnl;
+  const weekly = grantsFrom(startOf(k === 'me' ? meKey() : k), 0, end, WEEK_CASH), added = addedBetween(k, 0, end), put = weekly + added, pnl = closed.reduce((a, t) => a + t.pnl, 0), cashNow = put + pnl;
   const booked = open.reduce((a, t) => a + (t.realised || 0) - t.notional * t.feeIn + (t.funding || 0), 0);      // already won/lost on open trades: half closed at TP1, entry fee, funding
   const margin = open.reduce((a, t) => a + t.margin * t.left, 0) + wait.reduce((a, t) => a + t.margin, 0), eq = cashNow + open.reduce((a, t) => a + upnl(t), 0);
   return { put, weekly, added, start: put, closed, done, open, pnl, cash: cashNow, eq, margin, avail: Math.max(0, cashNow + booked - margin) };
 }
+// ----- battle rules shared by the app and the server: keep both copies the same -----
+const FRIENDS0 = Date.parse('2026-12-24T23:00:00+05:30');      // players who were in the room before this, and did not come through an invite, are the founders
+const RULES2 = Date.parse('2026-12-21T00:00:00+05:30');        // from week 2 on, the score also counts the biggest fall, habits and steady days
+const BT_DAYS = { week: 2, month: 5 };                          // a week needs trades closed on 2 different days, a month on 5
+const wkStart = (t) => { const n = new Date(t + 19800000), d = (n.getUTCDay() + 6) % 7; return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - d) - 19800000; };
+function grantTimes(s, b) { const L = []; if (!(s < b)) return L; L.push(s); for (let t = wkStart(s) + 6048e5; t < b && L.length < 2000; t += 6048e5) L.push(t); return L; }   // the $100s: one when you start, then every Monday 12 AM
+const grantsFrom = (s, a, b, cash) => grantTimes(s, b).filter(t => t >= a).length * cash;
+function bScore(L, put, floating, min, minDays, newRules, dayOf) {   // L: closed trades of the period, oldest first · put: the money for the period
+  const n = L.length, pnl = L.reduce((s, t) => s + t.pnl, 0) + (floating || 0), ret = pnl / put * 100;
+  let e = put, pk = put, dd = 0; for (const v of [...L.map(t => t.pnl), floating || 0]) { e += v; pk = Math.max(pk, e); if (pk > 0) dd = Math.max(dd, (pk - e) / pk); } dd = Math.min(100, dd * 100);
+  const D = new Map(); for (const t of L) { const d = dayOf(t.closeTime || t.exitTime || 0); D.set(d, (D.get(d) || 0) + t.pnl); }
+  const green = [...D.values()].filter(v => v > 0).length, gw = L.filter(t => t.pnl > 0).reduce((s, t) => s + t.pnl, 0), gl = -L.filter(t => t.pnl < 0).reduce((s, t) => s + t.pnl, 0), pf = gl > 0 ? gw / gl : gw > 0 ? 99 : null;
+  if (!newRules) return { n, pnl, ret, dd, days: D.size, green, pf, score: ret, ok: n >= min, parts: null };
+  const risk = (t) => (t.plan && t.plan.riskUsd) || t.riskUsd || 0;
+  const big = L.filter(t => risk(t) > 0.05 * put).length, liq = L.filter(t => t.reasonOut === 'LIQUIDATED' || (t.closes || []).some(c => c.why === 'LIQUIDATED')).length;
+  const wide = L.filter(t => (t.mods || []).some(m => m.what === 'stop' && m.from != null && m.to != null && (m.to - m.from) * t.dir < 0 && !/TP1|trail|Brain/i.test(m.by || ''))).length;
+  const parts = { ret, fall: -dd / 2, days: Math.min(5, green), pf: pf != null && pf >= 1.5 && n >= 5 ? 2 : 0, big: -2 * big, wide: -2 * wide, liq: -5 * liq, nBig: big, nWide: wide, nLiq: liq };
+  return { n, pnl, ret, dd, days: D.size, green, pf, score: ret + parts.fall + parts.days + parts.pf + parts.big + parts.wide + parts.liq, ok: n >= min && D.size >= minDays, parts };
+}
+// ----- end of shared battle rules -----
 const weekStart = (t) => { const n = new Date(t + IST), d = (n.getUTCDay() + 6) % 7; return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - d) - IST; };
-const grants = (a, b) => { let n = 0; for (let t = weekStart(SEASON0); Math.max(t, SEASON0) < b && n < 2000; t += 6048e5) if (Math.max(t, SEASON0) >= a) n++; return n * WEEK_CASH; };   // weekly $100s that arrived from a up to (not including) b
 // top-ups between two moments; never more than $100 of them count per month
 const addedBetween = (k, a, b) => { const m = {}; let s = 0; for (const x of addsOf(k)) { const left = ADD_MAX - (m[x.month] || 0), v = Math.max(0, Math.min(left, +x.amt || 0)); m[x.month] = (m[x.month] || 0) + v; if (x.t >= a && x.t < b) s += v; } return s; };
+const plOf = (k) => (Sync.players || {})[k] || null;
+function isFounder(k) { if (!k) return true; const p = plOf(k); if (p) return !p.inv && (p.since || 0) < FRIENDS0 && !p.no; return Date.now() < FRIENDS0 || trades.some(t => !t.legacy && pKey(ownerName(t)) === k && placedAt(t) < FRIENDS0); }
+const isOk = (k) => isFounder(k) || (plOf(k) || {}).ok === true;                                         // approved to use the shared room
+const startOf = (k) => isFounder(k) ? SEASON0 : isOk(k) ? (plOf(k).okAt || plOf(k).since || Date.now()) : Infinity;   // when this person's weekly $100s began
+const battleFrom = (k) => isFounder(k) ? SEASON0 : isOk(k) && plOf(k).battle ? plOf(k).battle : null;           // null = not in the battle (yet)
+const amPending = () => !!meKey() && Sync.ok() && !isOk(meKey());
+// ----- friends: a one-time invite link, then a founder approves; adding someone to the battle is a separate step -----
+const INV_DAYS = 7;
+function friendsPing() { if (!meKey() || !isFounder(meKey())) return; const n = Object.entries(Sync.players || {}).filter(([k, p]) => p && p.inv && p.ok == null && !p.no).length, seen = +(localStorage.getItem('ps_fr_seen') || 0); if (n > seen) alertUser(`👥 ${n} friend${n > 1 ? 's' : ''} waiting for your OK: Lab → Battle → Friends`, 'info'); localStorage.setItem('ps_fr_seen', n); }
+async function makeInvite() {
+  if (!Sync.ok() || !meKey()) { toast('Turn on Live sync with your name first'); return; } if (!isFounder(meKey())) { toast('Only Prakash or Nitish can invite'); return; }
+  const a = new Uint8Array(9); crypto.getRandomValues(a); const id = Array.from(a, b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''), now = Date.now();
+  Sync.upload('/invites/' + id, { by: canonName(settings.userName), t: now, exp: now + INV_DAYS * 864e5 });
+  const code = btoa(JSON.stringify({ u: settings.fbUrl, r: settings.room.trim(), i: id })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), link = location.origin + location.pathname + '#join=' + code;
+  const text = `Join my Perps Shadow room (paper trading). Open this on your phone, type your name, then I approve you. Works once, for ${INV_DAYS} days:\n${link}`;
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('Invite copied, paste it to your friend', 4000); } catch (e) { prompt('Copy this invite and send it to your friend:', link); }
+}
+function readJoin() {                                                       // a phone opened an invite link: fill in the room, ask for a name
+  const m = /#join=([\w-]+)/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search);
+  try { const j = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (!/^https:\/\/|^http:\/\/localhost/.test(j.u) || !j.r || !j.i) throw 0;
+    if (settings.fbUrl && settings.room && (settings.fbUrl !== j.u || settings.room !== j.r) && !confirm('This invite is for another room. Switch to it?')) return;
+    settings.fbUrl = j.u; settings.room = j.r; localStorage.setItem('pump_fb_url', j.u); localStorage.setItem('ps_join_inv', j.i); save(LS.set, settings); st.joining = true;
+  } catch (e) { toast('This invite link is broken. Ask for a new one.', 5000); }
+}
+readJoin();
+function friendDecide(k, yes) {
+  const p = plOf(k); if (!p || !isFounder(meKey())) return; const inv = Sync.invites[p.inv];
+  if (yes) { if (!confirm(`Let ${p.name} into your room? They will see every trade, wallet and the activity feed.`)) return; Sync.upload('/players/' + encodeURIComponent(k), { ...p, ok: true, okAt: Date.now(), okBy: canonName(settings.userName) }); if (inv) Sync.upload('/invites/' + p.inv, { ...inv, used: k }); Sync.act(`let ${p.name} into the room`, 'ok' + k); }
+  else { if (!confirm(`Turn ${p.name} away? Their phone stays out of the room.`)) return; Sync.upload('/players/' + encodeURIComponent(k), { ...p, ok: false, no: true }); if (inv) Sync.upload('/invites/' + p.inv, { ...inv, used: k }); }
+  renderLab();
+}
+function friendBattle(k) {
+  const p = plOf(k); if (!p || !isFounder(meKey()) || !p.ok || p.battle) return;
+  if (!confirm(`Add ${p.name} to the battle? They start counting from now, with the money in their wallet. You can't undo this.`)) return;
+  Sync.upload('/players/' + encodeURIComponent(k), { ...p, battle: Date.now() }); Sync.act(`added ${p.name} to the battle`, 'bt' + k); renderLab();
+}
+function friendsCard() {
+  const me = meKey(), PL = Sync.players || {}, founder = me && isFounder(me), now = Date.now();
+  if (amPending()) return `<div class="warn-box">${(PL[me] || {}).no ? 'You were not let into this room.' : 'Waiting for Prakash or Nitish to approve you. Until then your trades stay on this phone, nothing is lost.'}</div>`;
+  const wait = Object.entries(PL).filter(([k, p]) => p && p.inv && p.ok == null && !p.no), inv = (id) => Sync.invites[id];
+  const why = (p) => { const i = inv(p.inv); return !i ? '<span class="amber">invite not found</span>' : i.used && i.used !== pKey(p.name) ? '<span class="down">invite already used</span>' : p.since > i.exp ? '<span class="down">invite had expired</span>' : `invited by ${esc(i.by)}`; };
+  const friends = Object.entries(PL).filter(([k, p]) => p && p.ok === true && !isFounder(k));
+  return `<details class="card" ${wait.length ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">👥 Friends${wait.length ? ` <span class="tag n amber">${wait.length} waiting</span>` : ''}</summary>
+    ${founder ? `<div class="small" style="margin:6px 0">Send a one-time link. It opens on iPhone (Safari) and Android (Chrome). Your friend types a name, then you approve here.</div><button class="btn" style="width:100%;min-height:44px" onclick="UI.invite()">Invite a friend</button>` : ''}
+    ${wait.map(([k, p]) => `<div class="row" style="margin-top:8px"><span><b style="color:var(--text)">${esc(p.name)}</b><br><span class="small">asked ${ago(p.since)} ago · ${why(p)}</span></span>${founder ? `<span style="display:flex;gap:6px"><button class="btn" onclick="UI.friendOk('${k}',1)">Approve</button><button class="btn ghost" onclick="UI.friendOk('${k}',0)">No</button></span>` : ''}</div>`).join('')}
+    ${friends.map(([k, p]) => `<div class="row" style="margin-top:8px"><span>${esc(p.name)} <span class="small">since ${new Date(p.okAt || p.since).toLocaleDateString([], { day: 'numeric', month: 'short' })}</span></span>${p.battle ? '<b class="small">in the battle</b>' : founder ? `<button class="btn ghost" onclick="UI.friendBt('${k}')">Add to battle</button>` : '<span class="small">not in the battle</span>'}</div>`).join('')}
+    ${!wait.length && !friends.length ? '<div class="small" style="margin-top:6px">No friends added yet.</div>' : ''}</details>`;
+}
 const okOther = (t) => { if (isMine(t) || !ownerName(t)) return true; toast(`This is ${ownerName(t)}'s trade. Only ${ownerName(t)} can change or close it.`, 4500); return false; };
 function modLog(t, what, from, to, by) { (t.mods = t.mods || []).push({ t: Date.now(), by: by || settings.userName || 'me', what, from: from ?? null, to: to ?? null }); if (t.mods.length > 40) t.mods.splice(1, 1); }
 const closedAll = () => trades.filter(t => t.status === 'CLOSED' && isFinite(t.pnl));
@@ -2828,7 +2916,7 @@ function guardState() {
 }
 
 function walletDrop() {
-  const w = walletOf('me'), E = w.closed.map(t => [closedAt(t), t.pnl, 0]); for (let t = weekStart(SEASON0); t <= Date.now(); t += 6048e5) E.push([Math.max(t, SEASON0), WEEK_CASH, 1]); for (const x of addsOf('me')) E.push([x.t, +x.amt || 0, 1]);
+  const w = walletOf('me'), E = w.closed.map(t => [closedAt(t), t.pnl, 0]); for (const t of grantTimes(startOf(meKey()), Date.now() + 1)) E.push([t, WEEK_CASH, 1]); for (const x of addsOf('me')) E.push([x.t, +x.amt || 0, 1]);
   let e = 0, pk = 0, dd = 0; for (const [, v, money] of E.sort((a, b) => a[0] - b[0])) { e += v; pk = money ? pk + v : Math.max(pk, e); } pk = Math.max(pk, w.eq); if (pk > 0) dd = (pk - w.eq) / pk * 100; return Math.max(0, dd);
 }
 
@@ -3145,6 +3233,7 @@ function renderLevels() {
     }
     trades.filter(x => x.status === 'PENDING' && x.coin === ui.coin).forEach(o => { const p = st.last ? (o.limit - st.last) / st.last * 100 : null; lines.push({ k: 'ord' + o.id, label: `LIMIT ${o.dir === 1 ? 'BUY' : 'SELL'} $${(o.amt || o.margin || 0).toFixed(0)}${p != null ? ' · ' + (p >= 0 ? '+' : '−') + Math.abs(p).toFixed(2) + '% away' : ''}`, v: o.limit, color: '#f5b942' }); });
   }
+  if (focusOn() && st.lvNear) for (const l of lines) { const w = st.lvNear[{ entry: 'ENTRY', stop: 'STOP', tp1: 'TP1', tp2: 'TP2', tp: 'TP2' }[l.k]]; if (w) l.label += ' · ' + w; }
   { const ref = st.last || 0, ups = lines.filter(l => l.v > ref).sort((a, b) => a.v - b.v), dns = lines.filter(l => l.v <= ref).sort((a, b) => b.v - a.v);
     ups.forEach((l, k) => { l.stackUp = k; }); dns.forEach((l, k) => { l.stackDown = k; }); }
   const sig = lines.map(l => l.k + ':' + fp(l.v) + ':' + l.label).join('|');
@@ -3223,7 +3312,7 @@ function drawFills() {
 // ---------------- the small "Trades" button on the chart: hides and shows every buy and sell mark ----------------
 function placeMarks() {
   const b = $('mkTgl'); if (!chart || !b) return; const n = trades.filter(t => !t.legacy && t.coin === ui.coin && t.openTime && (isPos(t) || t.status === 'CLOSED')).length, on = ui.ind.fills !== false;
-  b.hidden = !n || !!st.quick; if (b.hidden) return; b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on); const h = `${on ? EYE : EYE_OFF}<span>${on ? 'Hide' : 'Show'} trades</span>`; if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
+  focusChip(); b.hidden = !n || !!st.quick; if (b.hidden) return; b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on); const h = `${on ? EYE : EYE_OFF}<span>${on ? 'Hide' : 'Show'} trades</span>`; if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
   const s = chart.getSize('candle_pane', 'main'); if (s) b.style.top = (s.top + s.height) / uiScale() - 38 + 'px';
 }
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M9.9 5.2A10 10 0 0 1 12 5c6.400 0 10 7 10 7a17 17 0 0 1-3.200 4M6.300 6.800A16.500 16.500 0 0 0 2 12s3.600 7 10 7a9.900 9.900 0 0 0 4.300-1"/></svg>';
@@ -3599,7 +3688,7 @@ async function renderLab() {
           <div><span>Worst drop</span><b class="down">−${a.maxDD}%</b></div><div><span>Fees paid</span><b>$${a.fees.toFixed(2)}</b></div><div><span>Open now</span><b>${a.open}</b></div></div>
         ${a.skips && Object.keys(a.skips).length ? `<div class="small">Skipped most for: ${Object.entries(a.skips).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => esc(k) + ' (' + v + ')').join(' · ')}</div>` : ''}
         ${a.modes ? `<div class="small" style="margin-top:6px"><b>Own signals vs research calls</b></div><div class="g3"><div><span>Own signals</span><b class="${cls(a.modes.own.pnl)}">${a.modes.own.pnl >= 0 ? '+' : '−'}$${Math.abs(a.modes.own.pnl).toFixed(2)}</b><span>${a.modes.own.n} trades · ${a.modes.own.win != null ? Math.round(a.modes.own.win * 100) + '% won · ' + (a.modes.own.pnl / a.modes.own.n >= 0 ? '+' : '−') + '$' + Math.abs(a.modes.own.pnl / a.modes.own.n).toFixed(2) + ' per trade (' + fr(a.modes.own.avgR) + ')' : '--'}</span></div><div><span>Research calls</span><b class="${cls(a.modes.research.pnl)}">${a.modes.research.pnl >= 0 ? '+' : '−'}$${Math.abs(a.modes.research.pnl).toFixed(2)}</b><span>${a.modes.research.n} trades · ${a.modes.research.win != null ? Math.round(a.modes.research.win * 100) + '% won · ' + (a.modes.research.pnl / a.modes.research.n >= 0 ? '+' : '−') + '$' + Math.abs(a.modes.research.pnl / a.modes.research.n).toFixed(2) + ' per trade (' + fr(a.modes.research.avgR) + ')' : '--'}</span></div></div>${a.modes.own.n >= 10 && a.modes.research.n >= 10 ? `<div class="small">By average result per trade, <b>${a.modes.research.avgR > a.modes.own.avgR ? 'research calls' : 'own signals'}</b> lead so far (${fr(a.modes.research.avgR)} vs ${fr(a.modes.own.avgR)}).${Math.min(a.modes.own.n, a.modes.research.n) < 50 ? ' Too few trades to trust — wait for 50+ each.' : ''}</div>` : ''}${a.modeLog && a.modeLog.length ? `<div class="small">Switches: ${a.modeLog.map(x => (x.mode === 'only' || x.on ? 'research only ' : x.mode === 'both' ? 'both ' : 'own signals ') + new Date(x.t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })).join(' · ')}</div>` : ''}` : ''}
-        ${a.id !== 'research' ? `<div class="small" style="margin-top:8px">Which calls should this account trade?</div><div style="display:flex;gap:6px;margin-top:4px">${[['own', 'Own signals'], ['only', 'Research only'], ['both', 'Both']].map(([k, t]) => `<button class="pick ${(a.researchMode || (a.researchOn ? 'only' : 'own')) === k ? 'on' : ''}" onclick="UI.researchCopy('${a.id}','${k}')">${t}</button>`).join('')}</div>` : ''}
+        ${a.id !== 'research' && a.id !== 'scalper' ? `<div class="small" style="margin-top:8px">Which calls should this account trade?</div><div style="display:flex;gap:6px;margin-top:4px">${[['own', 'Own signals'], ['only', 'Research only'], ['both', 'Both']].map(([k, t]) => `<button class="pick ${(a.researchMode || (a.researchOn ? 'only' : 'own')) === k ? 'on' : ''}" onclick="UI.researchCopy('${a.id}','${k}')">${t}</button>`).join('')}</div>` : ''}
         <button class="btn ghost" style="margin-top:8px" onclick="UI.tv('${a.id}')">View trades</button><div id="tv-${a.id}"></div></div>`).join('');
     } else if (lbTab === 'edge') {
       const d = await srv('/api/lab');
@@ -3618,7 +3707,14 @@ async function renderLab() {
       const wbars = (W, title) => W ? `<div class="card"><h4>${title}</h4>${W.slice(0, 10).map(w => `<div class="row"><span>${esc(w.label)}</span><b class="${cls(w.w)}">${w.w >= 0 ? '+' : ''}${w.w.toFixed(2)}</b></div>`).join('')}</div>` : '';
       body.innerHTML = `<div class="card"><h4><span>Weekly learning</span><span class="small">${d.lastRun ? 'last run ' + ago(d.lastRun) + ' ago' : 'not run yet'}</span></h4>
           <div class="small">${d.research.toLocaleString()} research trades. Needs ${d.minRecords} before changing anything. Every change is tested on trades it didn't learn from; new weights must beat the current Brain in a Challenger account over 100+ trades before taking over.</div>
-          <button class="btn ghost" style="margin-top:8px" onclick="UI.learnNow()">Run learning now</button></div>
+          <button class="btn ghost" style="margin-top:8px" onclick="UI.learnNow()">Run learning now</button><div class="small" style="margin-top:6px">Running it again within a few days changes little: it learns from almost the same trades. Once a week is enough.</div></div>
+        ${(() => { const I = d.impact; if (!I || !I.weeks.length) return ''; const c = (o) => o ? `<b class="num ${cls(o.avgR)}">${o.avgR >= 0 ? '+' : '−'}${Math.abs(Math.round(o.avgR * 100))}%</b> <span class="muted">${o.n}</span>` : '<span class="muted">--</span>', L = I.weeks.slice(-6), last = L[L.length - 1] || {}, first = L[0] || {};
+          const gap = (w) => w.brain && w.flat ? w.brain.avgR - w.flat.avgR : null, g0 = gap(first), g1 = gap(last);
+          const verdict = g0 == null || g1 == null ? 'Not enough trades yet to tell.' : g1 > g0 + 0.15 ? 'Brain is pulling ahead of Flat since the learning runs. Keep watching: one week can be luck.' : 'No clear improvement yet: Brain is not beating Flat by more than it did at the start. The learning finds where trades lose, but has not found a setup that wins after fees.';
+          return `<div class="card"><h4><span>Did the learning help?</span><span class="small">average per trade, % of the risk, after fees</span></h4><div class="small" style="margin-bottom:6px">Brain uses everything the learning finds. Flat uses none of it. If learning works, Brain should pull ahead week after week.</div>
+            <div class="row small"><span style="min-width:62px">Week of</span><b style="flex:1;text-align:right">Brain</b><b style="flex:1;text-align:right">Flat</b><b style="flex:1;text-align:right">Research</b></div>
+            ${L.map(w => `<div class="row"><span style="min-width:62px">${new Date(w.week + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' })}${I.runs.some(r => r >= w.week && r < new Date(Date.parse(w.week) + 7 * 864e5).toISOString().slice(0, 10)) ? ' 🧠' : ''}</span><span style="flex:1;text-align:right">${c(w.brain)}</span><span style="flex:1;text-align:right">${c(w.flat)}</span><span style="flex:1;text-align:right">${c(w.research)}</span></div>`).join('')}
+            <div class="small" style="margin-top:6px">🧠 = the learning ran that week. Small grey number = trades.</div><div class="verd" style="margin-top:6px">${verdict}</div></div>`; })()}
         <div class="card"><h4>Avoid rules (mistake memory)</h4>${d.rules.length ? d.rules.map(r => `<label class="switch"><span>${esc(r.text)}<br><span class="small">${r.n} trades ${Math.round(r.mean * 100)}% of risk · confirmed on ${r.testN} newer ${Math.round(r.testMean * 100)}%</span></span><input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="UI.toggleRule('${r.id}',this.checked)"></label>`).join('') : '<div class="small">None yet.</div>'}</div>
         <div class="card"><h4>What changed and why</h4>${d.changes.slice(0, 40).map(c => `<div class="row" style="align-items:flex-start"><span style="min-width:72px">${new Date(c.t).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span><b style="font-weight:600;text-align:left;flex:1">${esc(c.method)} — ${esc(c.text)}</b></div>`).join('') || '<div class="small">Nothing yet.</div>'}</div>
         ${wbars(d.champ, 'What the Brain weighs most (+ helps, − hurts)')}${wbars(d.chal, 'Challenger is testing these weights')}`;
@@ -3655,10 +3751,19 @@ function anHtml(a, done) {
   const q = (h, p) => p ? `<div><h6>${h}</h6><p>${esc(p)}</p></div>` : '';
   return `<div class="an">${q('1. What may have pushed them into it', a.influence)}${q('2. What they probably looked at', a.analysis)}${done ? q('3. Why it won or lost', a.result) + q('4. What to learn from it', a.lesson) : '<div class="small">Parts 3 and 4 (why it won or lost, and the lesson) come when the trade closes.</div>'}</div>`;
 }
+function cpFacts(t, done, src) {                                                 // everything about one copied trade, at a glance
+  const m = t.margin || 0, lev = t.lev || 1, q = t.qty || (m * lev / (t.entry || 1)), size = q * t.entry, fee = t.fees != null ? t.fees : size * fees(t.coin).tin * (done ? 2 : 1), now = done ? t.exit : t.last, v = done ? t.pnl : t.upnl;
+  const mmr = (st.meta[t.coin] || {}).mmr || 0.005, liq = !done && t.entry ? t.entry * (1 - t.dir / lev) / (1 - t.dir * mmr) : null, mv = now && t.entry ? (now - t.entry) / t.entry * 100 * t.dir : null;
+  const R = [['Money in (margin)', `$${m.toFixed(2)}`], ['Leverage', `${lev}×${src === 'pump' ? ' <span class="muted">same as theirs</span>' : ''}`], ['Position size', `$${size.toFixed(2)}`], ['Coins', shortN(q)],
+    ['Your entry', fpa(t.entry)], ['Their entry', t.their && t.their.entry ? fpa(t.their.entry) : '--'], [done ? 'Exit' : 'Price now', now != null ? fpa(now) : '--'], ['Price moved', mv == null ? '--' : sgP(mv)],
+    ['Fees', `−$${fee.toFixed(2)}`], ['Funding', t.fund != null ? sgD(t.fund) : '--'], ['Result on the money in', v == null || !m ? '--' : `<span class="${cls(v)}">${sgP(v / m * 100)}</span>`], done ? ['Held', ago(Date.now() - (t.closeT - t.openT))] : ['Liquidation', liq > 0 ? fpa(liq) : '--'],
+    ['Opened', new Date(t.openT).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })], done ? ['Closed', new Date(t.closeT).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })] : ['Size vs theirs', t.k ? '1/' + Math.max(1, Math.round(1 / t.k)) : '--']];
+  return `<div class="grid2 cpf">${R.map(([l, x]) => `<div><span>${l}</span><b class="num">${x}</b></div>`).join('')}</div>`;
+}
 function cpTrade(t, x, done) {
   const v = done ? t.pnl : t.upnl, gap = t.their && t.their.entry ? (t.entry - t.their.entry) / t.their.entry * 100 : null;
   return `<details class="pos"><summary style="cursor:pointer;list-style:none"><div class="hd"><span class="tag ${t.dir === 1 ? 'l' : 's'}">${t.dir === 1 ? 'LONG' : 'SHORT'} ${t.lev}×</span><b>${esc(dispCoin(t.coin))}</b><span class="spacer"></span><b class="num ${cls(v || 0)}">${v == null ? '--' : sgD(v)}</b></div>
-    <div class="small">${fpa(t.entry)} → ${done ? fpa(t.exit) : t.last != null ? fpa(t.last) + ' now' : 'waiting for a price'}<button class="linkbtn" style="float:right;padding:6px 0 6px 12px" onclick="event.preventDefault();event.stopPropagation();UI.cpChart('${x.id}','${t.id}')">Chart</button> · ${done ? `held ${ago(Date.now() - (t.closeT - t.openT))} · closed ${ago(t.closeT)} ago` : `open ${ago(t.openT)}`} · <span style="color:var(--blue)">why?</span></div></summary>
+    <div class="small">${fpa(t.entry)} → ${done ? fpa(t.exit) : t.last != null ? fpa(t.last) + ' now' : 'waiting for a price'}<button class="linkbtn" style="float:right;padding:6px 0 6px 12px" onclick="event.preventDefault();event.stopPropagation();UI.cpChart('${x.id}','${t.id}')">Chart</button> · ${done ? `held ${ago(Date.now() - (t.closeT - t.openT))} · closed ${ago(t.closeT)} ago` : `open ${ago(t.openT)}`} · <span style="color:var(--blue)">why?</span></div>${cpFacts(t, done, x.src)}</summary>
     ${gap != null ? `<div class="small">They got ${fpa(t.their.entry)}, the copy got ${fpa(t.entry)} (${Math.abs(gap).toFixed(2)}% ${gap * t.dir > 0 ? 'worse' : 'better'}).</div>` : ''}${anHtml(t.an, done)}
     <button class="btn ghost" style="margin-top:6px" onclick="UI.cpChart('${x.id}','${t.id}')">${done ? 'Show on chart' : 'Watch live on chart'}</button>${x.src === 'binance' ? `<div class="acts2" style="margin-top:6px">${done ? '' : `<button onclick="UI.cpClose('${t.id}')">They closed it</button>`}<button onclick="UI.cpDel('${t.id}')" style="color:var(--down)">Delete</button></div>` : ''}</details>`;
 }
@@ -3735,19 +3840,19 @@ function btPeriod(type, at = Date.now()) {
 }
 const weekNo = () => Math.round((weekStart(Date.now()) - weekStart(SEASON0)) / 6048e5) + 1;
 function battleRows(type, at = Date.now()) {
-  const P = btPeriod(type, at), live = !P.t1 || P.t1 > Date.now(), rows = [];
-  const dropOf = (pts) => { let pk = 0, dd = 0; for (const v of pts) { pk = Math.max(pk, v); if (pk > 0) dd = Math.max(dd, (pk - v) / pk); } return Math.min(100, dd * 100); };
+  const P = btPeriod(type, at), live = !P.t1 || P.t1 > Date.now(), rows = [], t1 = Math.min(P.t1 || Infinity, Date.now() + 1), nr = (P.t1 || Infinity) > RULES2 && type !== 'all';
   for (const [k, name] of people()) {
-    const w = walletOf(k), L = w.done.filter(t => closedAt(t) >= P.t0 && (!P.t1 || closedAt(t) < P.t1)).sort((a, b) => closedAt(a) - closedAt(b)), floating = live ? w.open.reduce((a, t) => a + upnl(t), 0) : 0;
-    const t1 = Math.min(P.t1 || Infinity, Date.now() + 1), start = grants(0, P.t0) + addedBetween(k, 0, P.t0) + w.done.filter(t => closedAt(t) < P.t0).reduce((a, t) => a + t.pnl, 0), came = grants(P.t0, t1) + addedBetween(k, P.t0, t1), put = Math.max(1, start + came);
-    const net = L.reduce((a, t) => a + t.pnl, 0); let e = put; const steps = [put, ...L.map(t => e += t.pnl)]; if (floating) steps.push(put + net + floating);
-    const gw = L.filter(t => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -L.filter(t => t.pnl < 0).reduce((a, t) => a + t.pnl, 0), won = L.filter(t => t.pnl > 0).length, n = L.length, pnl = net + floating;
-    rows.push({ id: k, name, me: k === meKey(), w, n, put, start, came, pnl, ret: pnl / put * 100, ok: n >= P.min, win: n ? won / n * 100 : null, pf: gl > 0 ? gw / gl : gw > 0 ? 99 : null, dd: dropOf(steps), open: live ? w.open.length : 0 });
+    const from = battleFrom(k); if (from == null || from >= t1) continue; const s = startOf(k);
+    const w = walletOf(k), L = w.done.filter(t => closedAt(t) >= Math.max(P.t0, from) && (!P.t1 || closedAt(t) < P.t1)).sort((a, b) => closedAt(a) - closedAt(b)), floating = live ? w.open.reduce((a, t) => a + upnl(t), 0) : 0;
+    const start = grantsFrom(s, 0, P.t0, WEEK_CASH) + addedBetween(k, 0, P.t0) + w.done.filter(t => closedAt(t) < P.t0).reduce((a, t) => a + t.pnl, 0), came = grantsFrom(s, P.t0, t1, WEEK_CASH) + addedBetween(k, P.t0, t1), put = Math.max(1, start + came);
+    const b = bScore(L, put, floating, P.min, type === 'all' ? 0 : BT_DAYS[type], nr, istDayOf);
+    rows.push({ id: k, name, me: k === meKey(), w, put, start, came, ...b, win: b.n ? L.filter(t => t.pnl > 0).length / b.n * 100 : null, open: live ? w.open.length : 0 });
   }
-  rows.sort((a, b) => b.ok - a.ok || b.ret - a.ret); return { P, rows };
+  rows.sort((a, b) => b.ok - a.ok || b.score - a.score); return { P, rows, nr };
 }
 // every finished week and month is worked out again from the trades themselves, so both phones always show the same winners
 function finished(type) { const out = []; for (let at = SEASON0, i = 0; i < 600; i++) { const P = btPeriod(type, at); if (P.t1 > Date.now()) break; const r = battleRows(type, at); if (r.rows.some(x => x.n)) out.push({ type, ...r, win: (r.rows.find(x => x.ok) || {}).id || null }); at = P.t1 + 1; } return out; }
+const sgN = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
 const sgP = (v, d = 2) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d) + '%', sgD = (v) => (v >= 0 ? '+$' : '−$') + Math.abs(v).toFixed(2);
 const monthName = (m, o = { month: 'long', year: 'numeric' }) => new Date(m + '-15T00:00:00').toLocaleDateString([], o);
 function leftTxt(t1) { const h = Math.max(0, (t1 - Date.now()) / 36e5); return h >= 48 ? Math.floor(h / 24) + ' days' : h >= 1 ? Math.floor(h) + ' h' : Math.ceil(h * 60) + ' min'; }
@@ -3771,24 +3876,25 @@ function moneyCard(rows) {
 }
 function renderBattle(body) {
   const seg = `<div class="seg">${[['week', 'Week'], ['month', 'Month'], ['all', 'All time'], ['money', 'Money'], ['win', 'Winners']].map(([k, l]) => `<button class="${btPer === k ? 'on' : ''}" onclick="UI.bt('${k}')">${l}</button>`).join('')}</div>`;
-  const join = !meKey() ? `<div class="warn-box">Add your name in ⚙️ Settings → Live sync to join the battle.</div>` : people().size < 2 ? `<div class="warn-box">Waiting for your friend: they need the latest app, their own name and the same room code.</div>` : '';
-  if (btPer === 'money') { body.innerHTML = seg + join + moneyCard(battleRows('month').rows); return; }
+  const join = !meKey() ? `<div class="warn-box">Add your name in ⚙️ Settings → Live sync to join the battle.</div>` : [...people().keys()].filter(k => battleFrom(k) != null).length < 2 ? `<div class="warn-box">Waiting for your friend: they need the latest app, their own name and the same room code.</div>` : '';
+  if (amPending()) { body.innerHTML = friendsCard(); return; }
+  if (btPer === 'money') { body.innerHTML = seg + join + moneyCard(battleRows('month').rows) + friendsCard(); return; }
   if (btPer === 'win') {
-    const W = [...finished('month'), ...finished('week')].sort((a, b) => b.P.t1 - a.P.t1), PP = people(), cups = new Map([...PP.keys()].map(k => [k, { week: 0, month: 0 }])); W.forEach(w => { if (w.win) cups.get(w.win)[w.type]++; });
+    const W = [...finished('month'), ...finished('week')].sort((a, b) => b.P.t1 - a.P.t1), PP = people(), cups = new Map([...PP.keys()].filter(k => battleFrom(k) != null).map(k => [k, { week: 0, month: 0 }])); W.forEach(w => { if (w.win && cups.has(w.win)) cups.get(w.win)[w.type]++; });
     body.innerHTML = seg + join + `<div class="card"><h4>Trophies</h4>${[...cups].sort((a, b) => b[1].month * 4 + b[1].week - a[1].month * 4 - a[1].week).map(([id, c]) => `<div class="row"><span>${esc(PP.get(id))}</span><b>🏆 ${c.month} month${c.month === 1 ? '' : 's'} · 🥇 ${c.week} week${c.week === 1 ? '' : 's'}</b></div>`).join('')}${W.length ? '' : '<div class="small">No finished week with trades yet.</div>'}</div>` +
-      W.slice(0, 40).map(w => `<div class="card"><h4><span>${w.type === 'week' ? 'Week of ' + new Date(w.P.key + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) : monthName(w.P.key)}</span><span class="small">${w.win ? 'won by ' + esc(PP.get(w.win)) : 'nobody qualified'}</span></h4>${w.rows.map((r, i) => `<div class="row"><span>${r.ok ? i + 1 + '.' : '–'} ${esc(r.name)}</span><b class="num ${cls(r.ret)}">${sgP(r.ret)} · ${sgD(r.pnl)} <span class="muted">· ${r.n} trades</span></b></div>`).join('')}</div>`).join('');
+      W.slice(0, 40).map(w => `<div class="card"><h4><span>${w.type === 'week' ? 'Week of ' + new Date(w.P.key + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) : monthName(w.P.key)}</span><span class="small">${w.win ? 'won by ' + esc(PP.get(w.win)) : 'nobody qualified'}</span></h4>${w.rows.map((r, i) => `<div class="row"><span>${r.ok ? i + 1 + '.' : '–'} ${esc(r.name)}</span><b class="num ${cls(r.score)}">${w.nr ? sgN(r.score) + ' pts' : sgP(r.ret)} · ${sgD(r.pnl)} <span class="muted">· ${r.n} trades</span></b></div>`).join('')}</div>`).join('');
     return;
   }
-  const { P, rows } = battleRows(btPer), medal = ['🥇', '🥈', '🥉']; let pos = 0;
+  const { P, rows, nr } = battleRows(btPer), medal = ['🥇', '🥈', '🥉']; let pos = 0;
   const me = rows.find(r => r.me), fr2 = rows.filter(r => !r.me);
   body.innerHTML = seg + join +
     `<div class="small" style="display:flex;justify-content:space-between"><span>${P.t1 ? `Ends in <b>${leftTxt(P.t1)}</b>, then a new ${btPer} starts` : 'Since 20 December 2026'}</span><span>${Sync.state === 'live' ? 'live' : 'sync ' + esc(Sync.state)}</span></div>` +
-    rows.map(r => { const p = r.ok ? pos++ : -1, need = P.min - r.n;
-      return `<div class="bt-row ${r.me ? 'me' : ''} ${p === 0 ? 'first' : ''} ${r.ok ? '' : 'wait'}"><div class="bt-pos">${p >= 0 ? medal[p] || p + 1 : '–'}</div><div class="bt-name">${esc(r.name)}${r.me ? '<span class="tag n">you</span>' : ''}</div><div class="bt-ret num ${cls(r.ret)}">${sgP(r.ret)}</div>
-        <div class="bt-st"><span>${sgD(r.pnl)} on <b>$${r.put.toFixed(2)}</b></span><span>wallet <b>$${Math.max(0, r.w.eq).toFixed(2)}</b></span><span><b>${r.n}</b> trades${r.win != null ? ` · <b>${Math.round(r.win)}%</b> won` : ''}</span>${r.open ? `<span><b>${r.open}</b> open</span>` : ''}${need > 0 ? `<span class="amber">${need} more closed trade${need > 1 ? 's' : ''} to qualify</span>` : ''}</div></div>`; }).join('') +
+    rows.map(r => { const p = r.ok ? pos++ : -1, need = P.min - r.n, needD = btPer === 'all' ? 0 : BT_DAYS[btPer] - r.days;
+      return `<div class="bt-row ${r.me ? 'me' : ''} ${p === 0 ? 'first' : ''} ${r.ok ? '' : 'wait'}"><div class="bt-pos">${p >= 0 ? medal[p] || p + 1 : '–'}</div><div class="bt-name">${esc(r.name)}${r.me ? '<span class="tag n">you</span>' : ''}</div><div class="bt-ret num ${cls(nr ? r.score : r.ret)}">${nr ? sgN(r.score) + '<small> pts</small>' : sgP(r.ret)}</div>
+        <div class="bt-st"><span>${sgD(r.pnl)} on <b>$${r.put.toFixed(2)}</b></span><span>wallet <b>$${Math.max(0, r.w.eq).toFixed(2)}</b></span><span><b>${r.n}</b> trades${r.win != null ? ` · <b>${Math.round(r.win)}%</b> won` : ''}</span>${r.open ? `<span><b>${r.open}</b> open</span>` : ''}${need > 0 ? `<span class="amber">${need} more closed trade${need > 1 ? 's' : ''} to qualify</span>` : needD > 0 && nr ? `<span class="amber">trade on ${needD} more day${needD > 1 ? 's' : ''} to qualify</span>` : ''}</div>${nr && r.parts ? `<details class="bt-why"><summary>How the ${sgN(r.score)} points are made</summary>${[['Return on your money', r.parts.ret, sgP(r.ret)], [`Half of the biggest fall (${r.dd.toFixed(1)}%)`, r.parts.fall], [`Green days (${r.green} of ${r.days})`, r.parts.days], ['Won at least $1.50 per $1 lost', r.parts.pf], [`Risked more than 5% on a trade (${r.parts.nBig}×)`, r.parts.big], [`Moved a stop further away (${r.parts.nWide}×)`, r.parts.wide], [`Liquidated (${r.parts.nLiq}×)`, r.parts.liq]].filter(x => x[1] || x[0].startsWith('Return')).map(([l, v]) => `<div class="row"><span>${l}</span><b class="num ${cls(v)}">${sgN(v)}</b></div>`).join('')}</details>` : ''}</div>`; }).join('') +
     (me && fr2.length ? fr2.map(f => `<div class="card"><h4>Head to head</h4><div class="vs"><div><div class="n">${esc(me.name)}</div><div class="r num ${cls(me.ret)}">${sgP(me.ret)}</div></div><div class="x">vs</div><div><div class="n">${esc(f.name)}</div><div class="r num ${cls(f.ret)}">${sgP(f.ret)}</div></div></div>
-      ${[['Trades', r => r.n], ['Won', r => r.win != null ? Math.round(r.win) + '%' : '--'], ['$ won for each $1 lost', r => r.pf == null ? '--' : r.pf >= 99 ? 'no losses' : '$' + r.pf.toFixed(2)], ['Biggest fall', r => r.dd.toFixed(1) + '%']].map(([l, g]) => `<div class="row"><b>${g(me)}</b><span class="muted" style="flex:1;text-align:center">${l}</span><b>${g(f)}</b></div>`).join('')}</div>`).join('') : '') +
-    `<details class="card small"><summary style="cursor:pointer;font-weight:700;color:var(--text)">Rules</summary><ul style="margin:8px 0 0 16px;display:flex;flex-direction:column;gap:5px"><li>Paper money only. Each of you gets $100 when a new week starts. Your whole balance is carried forward, with every profit and loss. Nothing is reset, also not at the end of a month.</li><li>You can add up to $100 more in a month, all at once or in parts. Every top-up is in the Money log.</li><li>Score = profit or loss after fees ÷ the money you had for that week or month (your balance at the start plus what came in). So a bigger wallet does not win by itself.</li><li>Leverage can't be higher than what Binance or Pump.fun allows for that coin. Older trades above the limit were counted again at the real limit.</li><li>A trade counts in the week and month it closes. Open trades count live, until the period ends.</li><li>You need ${MIN_N.week} closed trades to win a week and ${MIN_N.month} to win a month.</li><li>Weeks start Monday 12 AM, months on the 1st, Indian time.</li><li>A trade belongs to whoever opened it. Your phone and PC count as one person.</li><li>Trades placed before 20 December 2026, 1:40 AM used the old $500 wallet and don't count here.</li></ul></details>`;
+      ${[...(nr ? [['Score', r => sgN(r.score)]] : []), ['Return', r => sgP(r.ret)], ['Trades', r => r.n], ['Won', r => r.win != null ? Math.round(r.win) + '%' : '--'], ['$ won for each $1 lost', r => r.pf == null ? '--' : r.pf >= 99 ? 'no losses' : '$' + r.pf.toFixed(2)], ['Biggest fall', r => r.dd.toFixed(1) + '%']].map(([l, g]) => `<div class="row"><b>${g(me)}</b><span class="muted" style="flex:1;text-align:center">${l}</span><b>${g(f)}</b></div>`).join('')}</div>`).join('') : '') +
+    `<details class="card small"><summary style="cursor:pointer;font-weight:700;color:var(--text)">Rules</summary><ul style="margin:8px 0 0 16px;display:flex;flex-direction:column;gap:5px"><li>Paper money only. Each of you gets $100 when a new week starts. Your whole balance is carried forward, with every profit and loss. Nothing is reset, also not at the end of a month.</li><li>You can add up to $100 more in a month, all at once or in parts. Every top-up is in the Money log.</li><li>Return = profit or loss after fees ÷ the money you had for that week or month (your balance at the start plus what came in). So a bigger wallet does not win by itself.</li><li>From week 2 the winner has the most <b>points</b>: return %, minus half of your biggest fall, plus 1 for each green day (max 5) and 2 for winning at least $1.50 per $1 lost (5+ trades). Minus 2 for each trade that risked more than 5% of your money, minus 2 for each stop moved further away, minus 5 for each liquidation.</li><li>To qualify: 3 closed trades on 2 different days in a week, 10 trades on 5 days in a month.</li><li>Leverage can't be higher than what Binance or Pump.fun allows for that coin. Older trades above the limit were counted again at the real limit.</li><li>A trade counts in the week and month it closes. Open trades count live, until the period ends.</li><li>You need ${MIN_N.week} closed trades to win a week and ${MIN_N.month} to win a month.</li><li>Weeks start Monday 12 AM, months on the 1st, Indian time.</li><li>A trade belongs to whoever opened it. Your phone and PC count as one person.</li><li>Trades placed before 20 December 2026, 1:40 AM used the old $500 wallet and don't count here.</li></ul></details>` + friendsCard();
 }
 let evSeen = +(localStorage.getItem('ps_ev') || 0), sigBadge = 0;
 async function pollEvents() {
@@ -3895,7 +4001,7 @@ function readSync() {
   settings.room = $('sRoom').value.trim(); settings.userName = $('sName').value.trim();
 }
 Object.assign(UI, {
-  bt(p) { btPer = p; renderLab(); }, addMoney,
+  bt(p) { btPer = p; renderLab(); }, addMoney, invite: makeInvite, friendOk: (k, y) => friendDecide(k, !!y), friendBt: friendBattle,
   navSignals() { UI.nav(st.sigSub || 'radar'); },
   showActivity() { pTab = 'act'; UI.nav('positions'); },
   pnlPeriod(p) { pnlPer = p; $('pBody').innerHTML = pnlHtml(); },
@@ -3954,6 +4060,8 @@ Object.assign(UI, {
     const s = ui.coin.slice(3), v = parseInt(prompt(`Open ${s} on Binance, tap the leverage number and type the highest it allows (1 to 150):`, maxLev()), 10); if (!(v >= 1 && v <= 150)) return;
     const o = bnOwnLev(); o[s] = v; save('ps_ownlev', o); const m = st.meta[ui.coin]; if (m) { m.maxLeverage = v; m.mmr = BN_MMR[v] || Math.min(0.5, 0.5 / v); } st.levelsSig = null; renderTicket(); toast(`${s}: max ${v}×`);
   },
+  focus(on) { ui.focus = on ? 'on' : 'off'; save(LS.ui, ui); applyIndicators(); drawAutoLines(); st.levelsSig = null; renderLevels(); focusChip(); toast(on ? 'Focus on: only the nearest levels and your trade' : 'Showing everything'); },
+  focusList() { const H = st.focusHidden || []; toast(H.length ? 'Hidden by Focus: ' + H.join(' · ') + '. Tap ✕ to show everything.' : 'Nothing hidden right now. Tap ✕ to switch Focus off.', 7000); },
   toggleMarks() { ui.ind.fills = ui.ind.fills === false; save(LS.ui, ui); st.fillSig = null; drawFills(); placeMarks(); const i = document.querySelector('input[data-ind="fills"]'); if (i) i.checked = ui.ind.fills; },
   ghostOff() { st.ghost = null; st.levelsSig = null; renderLevels(); },
   cpChart(tr, id) {
@@ -3961,7 +4069,7 @@ Object.assign(UI, {
   },
   botChart(acct, id) {
     const c = st.tvData && st.tvData[acct], o = c && c.P.find(y => y.id === id), t = o || (c && c.T.find(y => y.id === id)); if (!t) return; const s = t.tr || {}, R = Math.abs(t.entry - t.stop), at = (k) => t.entry + t.dir * k * R;
-    showGhost({ id: 'b' + id, name: { brain: 'Brain', flat: 'Flat', aggressive: 'Aggressive', research: 'Research', challenger: 'Challenger' }[acct] || acct, coin: t.coin, dir: t.dir, lev: t.lev, entry: t.entry, qty: t.coins * (t.left == null ? 1 : t.left), openT: t.openT, last: t.last, upnl: t.upnl, closeT: o ? null : t.closeT, exit: t.exit, pnl: t.pnl, stop: s.stop, tps: { std: s.tp1 ? [at(1.5), at(3)] : [at(1.5), at(3)], r1: [at(1)], r2: [at(2)] }[t.exitRule] || [] });
+    showGhost({ id: 'b' + id, name: { brain: 'Brain', flat: 'Flat', aggressive: 'Aggressive', research: 'Research', challenger: 'Challenger', scalper: 'Scalper' }[acct] || acct, coin: t.coin, dir: t.dir, lev: t.lev, entry: t.entry, qty: t.coins * (t.left == null ? 1 : t.left), openT: t.openT, last: t.last, upnl: t.upnl, closeT: o ? null : t.closeT, exit: t.exit, pnl: t.pnl, stop: s.stop, tps: { std: s.tp1 ? [at(1.5), at(3)] : [at(1.5), at(3)], r1: [at(1)], r2: [at(2)] }[t.exitRule] || [] });
   },
   showTrade(id) {
     st.ghost = null;
@@ -4163,6 +4271,29 @@ const GUIDE = (() => {
       L('Keep a journal', '<p>For each trade: why, where you were wrong, what you felt. Once a week read them. Most people find that one or two habits cause most of the losses.</p><p>Use the reason field, the notes and the replay. Compare your own calls with copied bot signals in P&L.</p>', 'What is the point of a journal?', ['Finding repeated mistakes', 'Looking professional', 'Predicting price'], 0, 'You can only fix what you can see.'),
       L('The battle, without hurting yourself', '<p>A competition tempts you to gamble: with one day left and second place, a huge trade looks clever. It mostly turns second place into last. The scoreboard shows biggest fall and profit factor too, because how you won matters for the next week.</p><p>Play the battle with paper money as practice for being steady.</p>', 'You are second with one day left. What helps you in the long run?', ['Trade your normal plan', 'One giant trade', 'Remove your stops'], 0, 'The battle never ends. Habits do carry over.'),
     ] },
+    { id: 'm9', name: '9 · The maths of one trade', sum: 'Size, liquidation, fees, funding, results in % of risk', les: [
+      L('Position size from your risk', '<p><b>Size = money you accept to lose ÷ (distance to the stop + fees in and out)</b>, all in %.</p><p>Example: wallet $235, you risk 1% = <b>$2.35</b>. Entry $100, stop $98, so the stop is 2.00% away. Binance taker fee 0.05% in and 0.05% out = 0.10%.</p><p>Size = 2.35 ÷ (0.0200 + 0.0010) = <b>$111.90</b> of the coin = 1.119 coins. At 5× leverage the margin locked is 111.90 ÷ 5 = <b>$22.38</b>.</p><p>Change the leverage to 10× and the size, the risk and the result at the stop all stay the same. Only the margin drops to $11.19.</p>', 'Wallet $500, risk 1%, stop 4% away, fees 0.1% in total. What size?', ['About $122', 'About $1,250', 'About $500'], 0, '5 ÷ (0.04 + 0.001) = $121.95. The stop distance decides the size, not the leverage.'),
+      L('Where liquidation is', '<p>On an isolated position the exchange closes you when the loss eats the margin, minus a small buffer (the maintenance margin, MMR).</p><p><b>Long:</b> liquidation ≈ entry × (1 − 1 ÷ leverage) ÷ (1 − MMR)<br><b>Short:</b> liquidation ≈ entry × (1 + 1 ÷ leverage) ÷ (1 + MMR)</p><p>Example: long at $100, 10×, MMR 0.5%: 100 × 0.9 ÷ 0.995 = <b>$90.45</b>. A short at the same settings: 100 × 1.1 ÷ 1.005 = <b>$109.45</b>.</p><p>Rule of thumb used by the bots: keep liquidation at least <b>twice as far as your stop</b>. Highest leverage ≈ 1 ÷ (2 × stop distance). With a 2% stop that is 1 ÷ 0.04 = <b>25×</b>.</p>', 'Your stop is 4% away. Using the 2× rule, what is the most leverage that makes sense?', ['50×', '12×', '25×'], 1, '1 ÷ (2 × 0.04) = 12.5, so about 12×. Above that, liquidation could come before your stop.'),
+      L('Profit, fees and return on margin', '<p><b>Profit = coins × (exit − entry)</b> for a long (entry − exit for a short), <b>minus fees</b>. Fees = position size × fee %, paid going in and again going out.</p><p>Example: 1.119 coins long from $100 to $104. Price profit = 1.119 × 4 = $4.48. Fees ≈ $111.90 × 0.05% + $116.38 × 0.05% = $0.11. Net <b>+$4.37</b>.</p><p>The exchange shows this as a % of the margin (ROE): 4.37 ÷ 22.38 = <b>+19.5%</b>. It looks big because of leverage. On your wallet it is 4.37 ÷ 235 = <b>+1.9%</b>. The app always scores the wallet %.</p>', 'A trade makes $5 on $25 of margin in a $250 wallet. What changed your wallet by?', ['+20%', '+2%', '+5%'], 1, '5 ÷ 250 = 2%. The 20% is on the margin only, which leverage makes look bigger.'),
+      L('Funding in numbers', '<p>Perps pay funding between longs and shorts to keep the price near the real price. <b>Payment = position size × funding rate</b>, every 8 hours on most Binance coins (every hour on Pump.fun / Hyperliquid).</p><p>Example: $1,000 long, funding +0.01% per 8h. You pay $0.10 three times a day = $0.30 a day, about $2.10 a week. If the rate is negative, shorts pay you instead.</p><p>Small on one day trade, real on a swing held for weeks, and painful when a crowded coin shows +0.10% or more.</p>', 'You hold a $2,000 short. Funding is −0.02% per 8 hours. What happens?', ['You receive $0.40 each time', 'Nothing, shorts never get funding', 'You pay $0.40 each time'], 2, 'Negative funding means shorts pay longs: $2,000 × 0.02% = $0.40 every 8 hours.'),
+      L('Results as % of your risk', '<p><b>Result in % of risk = result ÷ the money you risked × 100.</b> You risked $2.35 and made $4.70: that is <b>+200% of risk</b>. You hit your stop: about <b>−100% of risk</b> (a bit more with fees and slippage).</p><p>This lets you compare a $2 trade with a $20 trade and your week with your friend’s, whatever the wallet size. The app shows it on every closed trade and the bots are judged the same way, after fees.</p>', 'You risked $8 and lost $10 (the stop slipped). What is the result in % of risk?', ['−125%', '−80%', '−1000%'], 0, '−10 ÷ 8 = −125%. A loss bigger than 100% of risk means slippage, fees or a moved stop.'),
+      L('The win rate you need', '<p>To break even, the money from wins must cover the losses. <b>Break-even win rate = average loss ÷ (average win + average loss)</b>, both as % of risk.</p><p>Targets at +200% of risk, stops at −100%: 1 ÷ (2 + 1) = <b>33%</b>.</p><p>Now add fees of 30% of risk per trade: wins become 170%, losses 130%. Break-even = 1.3 ÷ (1.7 + 1.3) = <b>43%</b>. The same trader, with the same skill, now needs ten more wins in every hundred trades.</p>', 'Targets +150% of risk, stops −100%, no fees. What win rate breaks even?', ['50%', '40%', '60%'], 1, '1 ÷ (1.5 + 1) = 0.40, so 40%.'),
+    ] },
+    { id: 'm10', name: '10 · Advanced: is there an edge?', sum: 'Average result, luck, streaks, sizing', les: [
+      L('What one trade is worth', '<p><b>Average result per trade = win% × average win − loss% × average loss</b>, as % of risk, after fees. It is what one trade is worth on average.</p><p>Example: 40% of trades win +210% of risk, 60% lose −100%: 0.40 × 2.1 − 0.60 × 1.0 = <b>+24% of risk per trade</b>. Over 100 trades at $2.35 risk that is about +$56.</p><p>A high win rate can still lose money: 70% of trades winning +40% of risk and 30% losing −120% is 0.28 − 0.36 = <b>−8%</b>.</p>', 'Half the trades win +120% of risk, half lose −110%. Average result per trade?', ['+5%', '+10%', '−5%'], 0, '0.5 × 1.2 − 0.5 × 1.1 = +5% of risk per trade, before anything else goes wrong.'),
+      L('Why fees kill scalps (our own data)', '<p>The app has tracked over 80,000 signals as practice trades. On 5-minute scalps the fees ate on average <b>70% of the risk</b> of every trade. On 15m–1h day trades about <b>30%</b>. On 4h swings about <b>8%</b>.</p><p>Why: the stop on a scalp is tiny, but the fee is charged on the whole position. A 0.2% stop with 0.1% of fees means half of your risk is gone before the price moves.</p><p>That is why the main bots no longer scalp, and only the Scalper bot tests it, with its own money.</p>', 'Stop 0.25% away, fees 0.10% in total. How much of your risk do fees eat?', ['10%', '40%', '25%'], 1, '0.10 ÷ 0.25 = 0.40, so 40% of the risk goes to fees on every trade.'),
+      L('Luck or skill?', '<p>Results jump around. The range you can trust is about <b>average ± 2 × spread ÷ √trades</b>.</p><p>Example: average +24% of risk per trade, spread 120%. After 30 trades: 2 × 1.2 ÷ √30 = ±44%, so the real number could be anywhere from −20% to +68%. You cannot tell skill from luck yet.</p><p>After 300 trades the range is ±14%: +10% to +38%. Now it looks real. That is why the app asks for 100+ trades over 20+ days before calling anything proven, and checks both halves of the test.</p>', 'With the same spread, how many trades do you need to halve the range?', ['Twice as many', 'Four times as many', 'Ten times as many'], 1, 'The range shrinks with the square root: 4× the trades gives ½ the range.'),
+      L('Losing streaks and recovery', '<p>At a 40% win rate, in 100 trades the chance of <b>6 losses in a row</b> somewhere is about 87%, and of <b>8 in a row</b> about 49%. That is normal, not bad luck.</p><p>Getting back from a loss takes more than the loss: <b>gain needed = loss ÷ (1 − loss)</b>. −20% needs +25%. −50% needs +100%. −75% needs +300%.</p><p>8 losses at 1% risk = about −7.7%. 8 losses at 10% risk = −57%, and you would need +133% to get back.</p>', 'Your wallet fell 40%. What gain gets you back to where you were?', ['+40%', '+67%', '+80%'], 1, '0.40 ÷ 0.60 = 0.667, so +67%.'),
+      L('How much to risk: Kelly, and why less', '<p>The Kelly formula gives the risk that grows a wallet fastest if you knew your edge exactly: <b>K = W − (1 − W) ÷ B</b>, with W = win rate and B = average win ÷ average loss.</p><p>Example: W = 40%, B = 2: K = 0.40 − 0.60 ÷ 2 = <b>10%</b>.</p><p>But you never know your edge exactly, and full Kelly swings wildly. Professionals use a quarter of Kelly or less: here 2.5%. If the edge is not proven yet, 1% or less. The battle takes 2 points off any trade that risks more than 5%.</p>', 'W = 50%, B = 1.5. What is full Kelly?', ['17%', '33%', '50%'], 0, '0.50 − 0.50 ÷ 1.5 = 0.50 − 0.33 = 0.17, so about 17%. A quarter of that is about 4%.'),
+      L('Bets that move together', '<p>Three crypto longs at 1% each are not three separate bets. When BTC drops 3%, most coins drop with it, so it behaves like one 3% bet.</p><p>Check before a new trade: how much is already at risk on the same side? The Brain bot stops at 8% of its money on one side and 5 same-direction crypto trades.</p>', 'You are long ETH, SOL and DOGE at 1.5% risk each. Roughly how much do you lose if crypto falls hard?', ['1.5%', 'About 4.5%', 'Nothing, they are different coins'], 1, 'They usually fall together, so all three stops can be hit: about 4.5%.'),
+    ] },
+    { id: 'm11', name: '11 · Advanced: execution', sum: 'Orders, limits, the battle score, copying', les: [
+      L('Maker, taker and slippage', '<p>A market order takes the price that is there: the <b>taker</b> fee (Binance 0.05%). A limit order that waits in the book is a <b>maker</b> order (0.02%).</p><p>On a $1,000 position in and out: taker both ways $1.00, maker both ways $0.40. Over 100 trades that is $60.</p><p><b>Slippage</b> is the gap between the price you saw and the price you got. On thin coins and fast moves it can be bigger than the fee. A stop is a market order, so it always pays the taker fee and can slip.</p>', 'You trade $2,000 in and out 50 times with market orders at 0.05%. Fees in total?', ['$50', '$100', '$200'], 1, '$2,000 × 0.05% × 2 = $2 per trade, × 50 = $100.'),
+      L('Leverage limits shrink with size', '<p>The highest leverage on Binance depends on the coin <b>and</b> on how big the position is. A small coin may allow 10× in total. Bitcoin allows 150× only on small positions; the bigger the position, the lower the limit.</p><p>The app uses Binance’s own list (smallest position size) and warns you when a position is over about $5,000 at high leverage. New Binance accounts are limited to 20× in the first 30 days.</p>', 'Why might Binance refuse 50× on a $20,000 position when it allows 50× on $500?', ['Higher tiers have lower limits', 'It is a bug', 'Weekends'], 0, 'Leverage limits come in tiers by position size.'),
+      L('How the battle score is worked out', '<p><b>Points = return % − half of the biggest fall + green days (max 5) + 2 if you win $1.50 per $1 lost (5+ trades) − 2 per trade risking over 5% − 2 per stop moved further away − 5 per liquidation.</b></p><p>Example: +6% return, biggest fall 2% (−1), 3 green days (+3), one stop moved away (−2): 6 − 1 + 3 − 2 = <b>+6.0 points</b>.</p><p>Someone with +9% but one liquidation and a 10% fall: 9 − 5 − 5 + 1 = <b>0.0 points</b>. Steady beats reckless.</p>', 'Return +4%, biggest fall 6%, 2 green days, nothing else. Points?', ['+3.0', '+1.0', '+6.0'], 0, '4 − 3 + 2 = +3.0 points.'),
+      L('Reading a copy trade', '<p>The copy uses the trader’s leverage and a slice of their size: <b>your size ÷ their size = your $100 ÷ their whole account</b>. A trader with $50,000 opening $10,000 of ETH becomes $20 of ETH for you.</p><p>Check three numbers on every copy: <b>their entry vs your entry</b> (the copy is up to 5 minutes late), <b>fees and funding</b>, and the <b>result on the money in</b>. If the copy is often worse than their price, a slow copy loses their edge.</p>', 'A trader has $20,000 and opens $4,000 of SOL. Your copy wallet has $100. Your copy size?', ['$4,000', '$20', '$200'], 1, '100 ÷ 20,000 = 1/200 of their size: $4,000 ÷ 200 = $20.'),
+      L('Phones: iPhone and Android', '<p>The app runs in the browser. <b>iPhone:</b> open the link in Safari → Share → <b>Add to Home Screen</b>. Alerts work on iOS 16.4 or newer once it is on the home screen. <b>Android:</b> open in Chrome → ⋮ → <b>Install app</b>.</p><p>Each phone keeps its own copy and syncs through the room. A phone and a PC with the same name count as one person.</p>', 'On an iPhone, where do alerts work?', ['In any browser tab', 'Only after Add to Home Screen, iOS 16.4+', 'Never'], 1, 'Apple allows web alerts only for apps added to the home screen, on iOS 16.4 or newer.'),
+    ] },
   ];
   // ---------- pictures ----------
   const W = 240, H = 130, COL = { res: '#ff8a3d', sup: '#22d3ee', up: '#a3e635', down: '#f472b6' }, X = (x) => 10 + x / 30 * 220, Y = (y) => 118 - y / 100 * 106;
@@ -4289,6 +4420,7 @@ async function boot() {
   setCoin(ui.coin, true);
   applyWake();
   Sync.fixOld(); Sync.connect(); refreshBrainChip();
+  if (st.joining && !settings.userName) setTimeout(() => { UI.openSettings(); toast('Type your name and tap Save to ask to join', 6000); const n = $('sName'); if (n) n.focus(); }, 600);
   renderJournal(); pollEvents();
   if (matchMedia('(min-width:900px) and (min-height:541px)').matches) UI.nav('radar');
 }
